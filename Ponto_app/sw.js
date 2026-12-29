@@ -1,5 +1,5 @@
 /* Ponto — funciona sem internet: guarda o app e o leitor no celular na primeira vez. */
-const CACHE = "ponto-v1";
+const CACHE = "ponto-v2";
 const ARQ = ["./", "index.html", "app.js", "calc.js", "zip.js", "leitor.js", "manifest.webmanifest", "icone.svg", "icone-192.png", "icone-512.png", "icone-512-mask.png",
   "lib/tesseract.min.js", "lib/worker.min.js", "lib/core/tesseract-core-relaxedsimd-lstm.wasm.js", "lib/core/tesseract-core-simd-lstm.wasm.js", "lib/core/tesseract-core-lstm.wasm.js", "lib/lang/por.traineddata.gz"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARQ)).then(() => self.skipWaiting())));

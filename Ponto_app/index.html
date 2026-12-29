@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#07080c">
-<meta name="versao" content="1">
+<meta name="versao" content="2">
 <title>Ponto</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icone.svg" type="image/svg+xml">
@@ -161,6 +161,13 @@ nav button.ativa{color:#1a1206;background:linear-gradient(180deg,var(--ouro),var
 .vazio{text-align:center;color:var(--txt3);padding:24px 10px;font-size:14px}
 .ver-foto{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.92);display:none;align-items:center;justify-content:center;padding:16px}
 .ver-foto.aberto{display:flex}.ver-foto img{max-width:100%;max-height:100%;border-radius:12px;background:#fff}
+.instalar{display:flex;align-items:center;gap:12px;padding:14px 16px;margin-bottom:12px;border-color:rgba(240,203,78,.35)}
+.instalar[hidden]{display:none}
+.instalar>svg{width:30px;height:30px;flex:none;color:var(--ouro)}
+.instalar p{flex:1;font-size:13px;color:var(--txt2)}.instalar b{font-family:var(--titulo);color:var(--txt);font-size:15px}
+.passos{display:flex;flex-direction:column;gap:10px;margin-top:6px}
+.passos div{display:flex;gap:12px;align-items:flex-start;padding:12px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid var(--borda);font-size:14px}
+.passos b.n{width:26px;height:26px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--ouro);color:#1a1206;font:700 13px var(--titulo)}
 .rodape{color:var(--txt3);font-size:12px;text-align:center;margin-top:18px;line-height:1.6}
 </style>
 </head>
@@ -176,6 +183,11 @@ nav button.ativa{color:#1a1206;background:linear-gradient(180deg,var(--ouro),var
 <main>
   <!-- HOJE -->
   <section class="secao ativa" id="s-hoje">
+    <div class="instalar vidro" id="cxInstalar" hidden>
+      <svg class="i" viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M12 8v7M9 12.5l3 3 3-3"/></svg>
+      <p><b>Instale o Ponto</b><br>Fica com ícone na tela inicial e funciona sem internet.</p>
+      <button class="btn p" id="btInstalar">Instalar app</button>
+    </div>
     <div class="vidro hoje">
       <div class="hoje-cab"><h2 id="hojeTit">Hoje</h2><span id="hojeSub"></span></div>
       <div class="marcas" id="hojeMarcas"></div>

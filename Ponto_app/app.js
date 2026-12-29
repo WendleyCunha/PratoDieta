@@ -333,6 +333,27 @@
         }; });
   }
 
+  /* ══════ INSTALAR O APP (botão na tela Hoje) ══════
+     Chrome/Edge no Android e no PC: abre a janela oficial de instalação. iPhone, WhatsApp ou navegador sem
+     suporte: mostra o passo a passo. Some sozinho quando o app já está instalado. */
+  let pedidoInstalar = null;
+  const instalado = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  function mostrarInstalar() { $("#cxInstalar").hidden = instalado(); }
+  addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); pedidoInstalar = e; mostrarInstalar(); });
+  addEventListener("appinstalled", () => { pedidoInstalar = null; $("#cxInstalar").hidden = true; toast("Ponto instalado ✓ — procure o ícone na tela inicial"); });
+  $("#btInstalar").onclick = async () => {
+    if (pedidoInstalar) { pedidoInstalar.prompt(); const r = await pedidoInstalar.userChoice.catch(() => ({})); if (r.outcome === "accepted") $("#cxInstalar").hidden = true; pedidoInstalar = null; return; }
+    const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/i.test(ua), dentro = /FBAN|FBAV|Instagram|WhatsApp|; wv\)/i.test(ua);
+    const passos = ios
+      ? ["No Safari, toque no botão <b>Compartilhar</b> (quadrado com a seta para cima).", "Role e toque em <b>Adicionar à Tela de Início</b>.", "Toque em <b>Adicionar</b>. O ícone do Ponto aparece na tela."]
+      : dentro
+        ? ["Este link abriu dentro de outro app (ex.: WhatsApp), que não instala.", "Toque nos <b>⋮</b> e escolha <b>Abrir no Chrome</b>.", "No Chrome, toque em <b>Instalar app</b> aqui mesmo."]
+        : ["Toque nos <b>⋮</b> no canto de cima do Chrome.", "Toque em <b>Instalar app</b> (ou <b>Adicionar à tela inicial</b>).", "Confirme em <b>Instalar</b>. O ícone do Ponto aparece na tela."];
+    abrirFolha(`<h3>Instalar o Ponto</h3><p class="sub">Leva 10 segundos.</p><div class="passos">${passos.map((t, i) => `<div><b class="n">${i + 1}</b><span>${t}</span></div>`).join("")}</div>
+      <div class="acoes"><button class="btn p" id="iOk">Entendi</button></div>`, (f) => ($("#iOk", f).onclick = fecharFolha));
+  };
+  mostrarInstalar();
+
   /* ══════ INÍCIO ══════ */
   $$("nav button").forEach((b) => (b.onclick = () => ir(b.dataset.s)));
   $("#btCamera").onclick = () => $("#inCamera").click();
@@ -340,12 +361,25 @@
   $("#inCamera").onchange = (e) => { const f = [...e.target.files]; e.target.value = ""; if (f.length) registrarArquivos(f); };
   $("#inGaleria").onchange = (e) => { const f = [...e.target.files].sort((a, b) => a.lastModified - b.lastModified); e.target.value = ""; if (f.length) registrarArquivos(f); };
   ligarAjustes();
-  abrir().then(carregar).then(() => {
+  abrir().then(carregar).then(async () => {
+    if (!CFG.inicio) { CFG.inicio = hojeISO(); await salvarCfg(); }   // primeiro uso: não cobra os dias antes de instalar
     render();
     setInterval(renderHoje, 60000);
     if (new Date().getDate() >= CFG.fechamentoDia) { const p = periodo(C.periodoDe(hojeISO(), CFG.fechamentoDia).id); if (hojeISO() >= p.fim && !(PERIODOS[p.id] || {}).zipEm) toast("Hoje fecha o ponto — gere o ZIP em Fechamento"); }
     setTimeout(() => PontoLeitor.iniciar().catch(() => {}), 1500);   // já deixa o leitor pronto
   }).catch((e) => { document.body.insertAdjacentHTML("beforeend", `<div class="vazio">Erro ao abrir os dados: ${esc(e.message)}</div>`); });
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  /* ATUALIZAÇÃO SOZINHA: ao abrir, o Chrome confere se há versão nova no link; se houver, baixa em segundo plano
+     e o app recarrega já atualizado (os dados do celular continuam). */
+  if ("serviceWorker" in navigator) {
+    const jaTinha = !!navigator.serviceWorker.controller;
+    let recarregou = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!jaTinha || recarregou) return; recarregou = true;
+      try { sessionStorage.setItem("ponto.atualizado", "1"); } catch (_) {}
+      location.reload();
+    });
+    navigator.serviceWorker.register("sw.js").then((r) => { r.update().catch(() => {}); setInterval(() => r.update().catch(() => {}), 6 * 3600 * 1000); }).catch(() => {});
+    try { if (sessionStorage.getItem("ponto.atualizado")) { sessionStorage.removeItem("ponto.atualizado"); setTimeout(() => toast("Ponto atualizado para a versão " + VERSAO + " ✓"), 800); } } catch (_) {}
+  }
   window.__ponto = { periodo, render, carregar, get MARCAS() { return MARCAS; } };   // para os testes
 })();
