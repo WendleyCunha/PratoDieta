@@ -1,0 +1,351 @@
+/* Ponto — telas, banco de dados no celular (IndexedDB) e fechamento. */
+(function () {
+  "use strict";
+  const C = window.PontoCalc, $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const VERSAO = document.querySelector('meta[name="versao"]').content;
+  const ICO = {
+    ok: '<svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    falta: '<svg class="i" viewBox="0 0 24 24"><path d="M12 8v5M12 16.5h.01"/><circle cx="12" cy="12" r="9"/></svg>',
+    and: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+    abono: '<svg class="i" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>',
+    livre: '<svg class="i" viewBox="0 0 24 24"><path d="M5 12h14"/></svg>',
+    alarme: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M19 3l3 3"/></svg>',
+    zip: '<svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>',
+    lixo: '<svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
+    mais: '<svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+    camera: '<svg class="i" viewBox="0 0 24 24"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.2l1.3-2h6l1.3 2h1.2A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.6"/></svg>',
+    compartilhar: '<svg class="i" viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg>',
+  };
+  const TIPOS = [["normal", "Dia normal"], ["feriado", "Feriado"], ["folga", "Folga"], ["ferias", "Férias"], ["atestado", "Atestado"]];
+
+  /* ══════ BANCO NO CELULAR (IndexedDB) ══════
+     marcas {id, ts "AAAA-MM-DDTHH:MM", nsr, nome, foto (Blob), origem, votos}
+     dias {iso, tipo}  ·  periodos {id, inicio, fim, zipEm, apagadoEm, saldo, trab, previsto}  ·  cfg {id:"cfg", ...} */
+  let db;
+  function abrir() {
+    return new Promise((ok, erro) => {
+      const r = indexedDB.open("ponto", 1);
+      r.onupgradeneeded = () => { const d = r.result;
+        const m = d.createObjectStore("marcas", { keyPath: "id" }); m.createIndex("ts", "ts");
+        d.createObjectStore("dias", { keyPath: "iso" }); d.createObjectStore("periodos", { keyPath: "id" }); d.createObjectStore("cfg", { keyPath: "id" }); };
+      r.onsuccess = () => { db = r.result; ok(); }; r.onerror = () => erro(r.error);
+    });
+  }
+  const tx = (loja, modo, fn) => new Promise((ok, erro) => { const t = db.transaction(loja, modo), s = t.objectStore(loja); const r = fn(s); t.oncomplete = () => ok(r && r.result); t.onerror = () => erro(t.error); });
+  const todos = (loja) => tx(loja, "readonly", (s) => s.getAll());
+  const um = (loja, k) => tx(loja, "readonly", (s) => s.get(k));
+  const por = (loja, v) => tx(loja, "readwrite", (s) => s.put(v));
+  const tira = (loja, k) => tx(loja, "readwrite", (s) => s.delete(k));
+
+  let CFG = { ...C.CONFIG_PADRAO }, MARCAS = [], TIPOS_DIA = {}, PERIODOS = {};
+  async function carregar() {
+    const c = await um("cfg", "cfg"); CFG = { ...C.CONFIG_PADRAO, ...(c || {}) };
+    MARCAS = await todos("marcas");
+    TIPOS_DIA = Object.fromEntries((await todos("dias")).map((d) => [d.iso, d.tipo]));
+    PERIODOS = Object.fromEntries((await todos("periodos")).map((p) => [p.id, p]));
+  }
+  const salvarCfg = () => por("cfg", { id: "cfg", ...CFG });
+  const hojeISO = () => C.dataISO(new Date());
+
+  /* ══════ CÁLCULO ══════ */
+  function periodo(id) {
+    const fim = `${id}-${String(CFG.fechamentoDia).padStart(2, "0")}`, per = C.periodoDe(fim, CFG.fechamentoDia);
+    const ms = MARCAS.filter((m) => m.ts.slice(0, 10) >= per.inicio && m.ts.slice(0, 10) <= per.fim);
+    return C.calcularPeriodo(per, ms, TIPOS_DIA, CFG, hojeISO());
+  }
+  /** períodos com dados no celular (+ o atual), do mais novo ao mais velho */
+  function periodosVivos() {
+    const ids = new Set(MARCAS.map((m) => C.periodoDe(m.ts.slice(0, 10), CFG.fechamentoDia).id));
+    ids.add(C.periodoDe(hojeISO(), CFG.fechamentoDia).id);
+    return [...ids].filter((id) => !(PERIODOS[id] && PERIODOS[id].apagadoEm)).sort().reverse().map(periodo);
+  }
+  function bancoTotal() {
+    const apagados = Object.values(PERIODOS).filter((p) => p.apagadoEm).reduce((s, p) => s + (p.saldo || 0), 0);
+    return apagados + periodosVivos().reduce((s, p) => s + p.saldo, 0);
+  }
+  const cls = (n) => (n > 0 ? "pos" : n < 0 ? "neg" : "");
+
+  /* ══════ TELAS ══════ */
+  function render() {
+    const banco = bancoTotal();
+    $("#bancoTopo").textContent = C.fmtSaldo(banco); $("#bancoTopo").className = cls(banco);
+    $("#nomeTopo").textContent = CFG.nome ? CFG.nome.split(" ")[0] : "Meu registro";
+    renderHoje(); renderMes(); renderFech(); renderAjustes();
+  }
+
+  function renderHoje() {
+    const hoje = hojeISO(), per = periodo(C.periodoDe(hoje, CFG.fechamentoDia).id), d = per.dias.find((x) => x.iso === hoje);
+    const dt = new Date();
+    $("#hojeTit").textContent = dt.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" });
+    $("#hojeSub").textContent = d.tipo !== "normal" ? TIPOS.find((t) => t[0] === d.tipo)[1] : d.util ? "dia útil" : "fim de semana";
+    const n = d.marcas.length;
+    $("#hojeMarcas").innerHTML = C.ROTULOS.map((r, i) => { const m = d.marcas[i];
+      return `<div class="marca ${m ? "feita" : i === n ? "proxima" : ""}"><small>${r}</small><b>${m ? m.ts.slice(11, 16) : "--:--"}</b></div>`; }).join("");
+    $("#hojeExtras").textContent = n > 4 ? "Extras: " + d.marcas.slice(4).map((m) => m.ts.slice(11, 16)).join(" · ") : "";
+    // horas de hoje (contando até agora se estiver trabalhando)
+    let trab = d.trab;
+    if (n % 2 === 1) trab += Math.max(0, C.hm(C.fmtHM(dt.getHours() * 60 + dt.getMinutes())) - C.hm(d.marcas[n - 1].ts.slice(11, 16)));
+    const prev = d.util && !["feriado", "folga", "ferias", "atestado"].includes(d.tipo) ? C.jornadaMin(CFG) : 0;
+    $("#hojeBarra").style.width = prev ? Math.min(100, (trab / prev) * 100) + "%" : (trab ? "100%" : "0");
+    $("#hojeTrab").textContent = `${C.fmtDur(trab)} trabalhadas`;
+    $("#hojePrev").textContent = prev ? `de ${C.fmtDur(prev)}` + (n >= 4 ? ` · saldo ${C.fmtSaldo(d.saldo)}` : "") : "sem jornada hoje";
+    // aviso: volta do almoço / saída prevista
+    const px = C.proxima(d, CFG); let av = "";
+    if (n === 2 && px.volta) av = `<div class="aviso ouro">${ICO.alarme}<p><b>Volta do almoço às ${px.volta}</b><br>Lembrete 5 minutos antes, às ${px.lembrete}.</p><button class="btn p" id="btAlarme">Criar alarme</button></div>`;
+    else if (n === 3 && px.saidaPrevista) av = `<div class="aviso">${ICO.and}<p><b>Saída prevista às ${px.saidaPrevista}</b><br>Para fechar as ${C.fmtDur(C.jornadaMin(CFG))} de hoje.</p></div>`;
+    else if (per.pendencias) av = `<div class="aviso rosa">${ICO.falta}<p><b>${per.pendencias} dia(s) com marcação faltando</b><br>Confira na aba Mês.</p><button class="btn" data-ir="mes">Ver</button></div>`;
+    $("#hojeAviso").innerHTML = av;
+    const ba = $("#btAlarme"); if (ba) ba.onclick = () => criarAlarme(px.lembrete, "Voltar do almoço — bater o ponto às " + px.volta);
+    $$("[data-ir]", $("#hojeAviso")).forEach((b) => (b.onclick = () => ir(b.dataset.ir)));
+  }
+
+  function linhaDia(d) {
+    const f = d.situacao === "futuro", fds = !d.util && d.situacao === "livre";
+    const ic = { ok: ["ok", ICO.ok], faltando: ["falta", ICO.falta], "sem-marcacao": ["falta", ICO.falta], andamento: ["and", ICO.and], livre: ["", ICO.livre], futuro: ["", ICO.livre] }[d.situacao] || ["abono", ICO.abono];
+    let hs = d.marcas.length ? d.marcas.map((m) => m.ts.slice(11, 16)).join(" · ") : `<em>${{ "sem-marcacao": "sem marcação", andamento: "hoje", futuro: "", livre: d.util ? "—" : "fim de semana" }[d.situacao] ?? TIPOS.find((t) => t[0] === d.tipo)?.[1] ?? ""}</em>`;
+    const tit = { ok: "Dia completo", faltando: "Marcação faltando", "sem-marcacao": "Sem marcação", andamento: "Em andamento" }[d.situacao] || TIPOS.find((t) => t[0] === d.tipo)?.[1] || "";
+    const sd = f || d.situacao === "andamento" || (!d.previsto && !d.trab) ? "" : `<span class="${cls(d.saldo)}">${C.fmtSaldo(d.saldo)}</span><small>${C.fmtDur(d.trab)}</small>`;
+    const fer = d.tipo === "feriado" && C.feriado(d.iso); if (fer && !d.marcas.length) hs = `<em>${esc(fer)}</em>`;
+    return `<button class="dia vidro ${f ? "futuro" : ""} ${fds ? "fds" : ""}" data-dia="${d.iso}">
+      <div class="dt"><b>${d.iso.slice(8)}</b><small>${C.SEMANA[d.dow]}</small></div>
+      <span class="ic ${ic[0]}" title="${esc(tit)}">${ic[1]}</span>
+      <div class="hs">${hs}</div><div class="sd">${sd}</div></button>`;
+  }
+
+  function renderMes() {
+    const per = periodo(C.periodoDe(hojeISO(), CFG.fechamentoDia).id);
+    $("#mesRot").textContent = `Período ${C.dataBR(per.inicio)} → ${C.dataBR(per.fim)}`;
+    $("#mTrab").textContent = C.fmtDur(per.trab);
+    $("#mDias").textContent = `${per.dias.filter((d) => d.situacao === "ok").length} dias completos`;
+    $("#mPrev").textContent = C.fmtDur(per.previsto);
+    $("#mSaldo").textContent = C.fmtSaldo(per.saldo); $("#mSaldo").className = cls(per.saldo);
+    $("#mPend").textContent = per.pendencias ? `${per.pendencias} pendência(s)` : "tudo certo";
+    const b = bancoTotal(); $("#mBanco").textContent = C.fmtSaldo(b); $("#mBanco").className = cls(b);
+    const hoje = hojeISO();
+    $("#listaDias").innerHTML = per.dias.filter((d) => d.iso <= hoje).reverse().map(linhaDia).join("") || `<div class="vazio">Nenhum dia ainda.</div>`;
+    $$("[data-dia]", $("#listaDias")).forEach((el) => (el.onclick = () => abrirDia(el.dataset.dia)));
+  }
+
+  function renderFech() {
+    const hoje = hojeISO();
+    $("#listaPer").innerHTML = periodosVivos().map((p) => {
+      const reg = PERIODOS[p.id] || {}, acabou = hoje >= p.fim, fotos = MARCAS.filter((m) => m.ts.slice(0, 10) >= p.inicio && m.ts.slice(0, 10) <= p.fim).length;
+      const et = reg.zipEm ? `<span class="etiqueta verde">ZIP gerado</span>` : acabou ? `<span class="etiqueta ouro">Pronto para fechar</span>` : `<span class="etiqueta">Em aberto</span>`;
+      return `<div class="vidro per"><div class="linha" style="margin:0"><h3>Fecha em ${C.dataBR(p.fim)}/${p.fim.slice(0, 4)}</h3>${et}</div>
+        <p>${C.dataBR(p.inicio)} → ${C.dataBR(p.fim)} · ${fotos} marcação(ões)${p.pendencias ? ` · <span class="neg">${p.pendencias} pendência(s)</span>` : ""}</p>
+        <div class="linha"><span>Trabalhado <b>${C.fmtDur(p.trab)}</b> de ${C.fmtDur(p.previsto)}</span><b class="${cls(p.saldo)}" style="font:700 20px var(--titulo)">${C.fmtSaldo(p.saldo)}</b></div>
+        <div class="acoes"><button class="btn p" data-zip="${p.id}">${ICO.zip} Gerar ZIP</button>
+        ${reg.zipEm ? `<button class="btn rosa" data-apagar="${p.id}">${ICO.lixo} Apagar período</button>` : ""}</div>
+        ${reg.zipEm ? `<p style="margin-top:8px">ZIP gerado em ${new Date(reg.zipEm).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}. Guardou no PC? Então pode apagar e liberar espaço — o saldo continua no banco de horas.</p>` : ""}</div>`;
+    }).join("");
+    const hist = Object.values(PERIODOS).filter((p) => p.apagadoEm).sort((a, b) => b.id.localeCompare(a.id));
+    $("#listaHist").innerHTML = hist.length ? hist.map((p) => `<div class="vidro per"><div class="linha" style="margin:0"><h3>${C.dataBR(p.inicio)} → ${C.dataBR(p.fim)}/${p.fim.slice(0, 4)}</h3><b class="${cls(p.saldo)}">${C.fmtSaldo(p.saldo)}</b></div>
+      <p>Trabalhado ${C.fmtDur(p.trab)} de ${C.fmtDur(p.previsto)} · fotos apagadas em ${new Date(p.apagadoEm).toLocaleDateString("pt-BR")}</p></div>`).join("")
+      : `<div class="vazio">Quando você apagar um período, o resumo dele fica aqui (o saldo continua contando).</div>`;
+    $$("[data-zip]").forEach((b) => (b.onclick = () => gerarZip(b.dataset.zip)));
+    $$("[data-apagar]").forEach((b) => (b.onclick = () => confirmarApagar(b.dataset.apagar)));
+  }
+
+  function renderAjustes() {
+    $("#cNome").value = CFG.nome || ""; $("#cEnt").value = CFG.entrada; $("#cSai").value = CFG.saida; $("#cAlm").value = CFG.almocoMin;
+    $("#cFech").value = CFG.fechamentoDia; $("#cIni").value = CFG.inicio || "";
+    $("#cTol").classList.toggle("on", !!CFG.tolerancia); $("#cSab").classList.toggle("on", !!CFG.sabado);
+    $("#versao").textContent = "Versão " + VERSAO;
+  }
+  function ligarAjustes() {
+    const grava = async (k, v) => { CFG[k] = v; await salvarCfg(); render(); };
+    $("#cNome").onchange = (e) => grava("nome", e.target.value.trim());
+    $("#cEnt").onchange = (e) => e.target.value && grava("entrada", e.target.value);
+    $("#cSai").onchange = (e) => e.target.value && grava("saida", e.target.value);
+    $("#cAlm").onchange = (e) => grava("almocoMin", Math.max(0, Math.min(240, +e.target.value || 60)));
+    $("#cFech").onchange = (e) => grava("fechamentoDia", Math.max(1, Math.min(28, +e.target.value || 25)));
+    $("#cIni").onchange = (e) => grava("inicio", e.target.value);
+    $("#cTol").onclick = () => grava("tolerancia", !CFG.tolerancia);
+    $("#cSab").onclick = () => grava("sabado", !CFG.sabado);
+    $("#btPersist").onclick = async () => { const ok = navigator.storage && navigator.storage.persist ? await navigator.storage.persist() : false; espaco(); toast(ok ? "Dados protegidos ✓" : "O Chrome não liberou agora — instale o app na tela inicial e tente de novo"); };
+  }
+  async function espaco() {
+    try { const e = await navigator.storage.estimate(); $("#espaco").textContent = `${(e.usage / 1048576).toFixed(1)} MB usados · ${MARCAS.length} foto(s)`;
+      const p = navigator.storage.persisted ? await navigator.storage.persisted() : false;
+      $("#persist").textContent = p ? "Protegidos ✓ — o Chrome não apaga sozinho" : "Pede ao Chrome para não apagar sozinho"; $("#btPersist").hidden = p; } catch (_) {}
+  }
+
+  /* ══════ NAVEGAÇÃO, JANELAS, AVISOS ══════ */
+  function ir(s) { $$("nav button").forEach((b) => b.classList.toggle("ativa", b.dataset.s === s)); $$(".secao").forEach((x) => x.classList.toggle("ativa", x.id === "s-" + s)); scrollTo(0, 0); if (s === "aj") espaco(); }
+  function abrirFolha(html, aoAbrir) { $("#folha").innerHTML = html; $("#veu").classList.add("aberto"); aoAbrir && aoAbrir($("#folha")); }
+  function fecharFolha() { $("#veu").classList.remove("aberto"); }
+  $("#veu").addEventListener("click", (e) => { if (e.target.id === "veu" && !$("#folha").dataset.preso) fecharFolha(); });
+  let tT; function toast(txt, acao) {
+    const t = $("#toast"); t.innerHTML = `<span>${esc(txt)}</span>` + (acao ? `<button>${esc(acao.rotulo)}</button>` : "");
+    if (acao) $("button", t).onclick = () => { t.classList.remove("ver"); acao.fn(); };
+    t.classList.add("ver"); clearTimeout(tT); tT = setTimeout(() => t.classList.remove("ver"), acao ? 5000 : 3200);
+  }
+  const urls = new Map();
+  const urlFoto = (m) => { if (!m.foto) return ""; if (!urls.has(m.id)) urls.set(m.id, URL.createObjectURL(m.foto)); return urls.get(m.id); };
+  function verFoto(src) { const v = $("#verFoto"); $("img", v).src = src; v.classList.add("aberto"); v.onclick = () => v.classList.remove("aberto"); }
+
+  /** alarme no relógio do Android (app Relógio do Google): o celular toca mesmo com o Ponto fechado */
+  function criarAlarme(hhmm, msg) {
+    const [h, m] = hhmm.split(":").map(Number);
+    if (/Android/i.test(navigator.userAgent)) {
+      location.href = `intent:#Intent;action=android.intent.action.SET_ALARM;i.android.intent.extra.alarm.HOUR=${h};i.android.intent.extra.alarm.MINUTES=${m};S.android.intent.extra.alarm.MESSAGE=${encodeURIComponent(msg)};B.android.intent.extra.alarm.SKIP_UI=true;end`;
+      toast(`Alarme das ${hhmm} enviado ao Relógio ⏰`);
+    } else toast(`Crie um alarme para ${hhmm} (o atalho do alarme funciona no Android)`);
+  }
+
+  /* ══════ REGISTRAR (foto → leitura → marcação) ══════ */
+  const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  async function registrarArquivos(arquivos) {
+    for (const f of arquivos) await registrar(f, arquivos.length > 1);
+  }
+  async function registrar(arquivo, lote) {
+    $("#folha").dataset.preso = "1";
+    abrirFolha(`<div class="lendo"><div class="anel" id="anel"></div><b id="lendoTxt">Lendo o comprovante…</b><small>Tudo aqui no celular, sem internet</small></div>`);
+    let r;
+    try { r = await PontoLeitor.ler(arquivo, (txt, p) => { const a = $("#anel"); if (a) a.style.background = `conic-gradient(var(--ouro) ${Math.round(p * 100)}%,rgba(255,255,255,.08) 0)`; const t = $("#lendoTxt"); if (t) t.textContent = txt; }); }
+    catch (e) { delete $("#folha").dataset.preso; abrirFolha(`<h3>Não consegui abrir a foto</h3><p class="sub">${esc(e.message || e)}</p><div class="acoes"><button class="btn p" id="fx">Entendi</button></div>`, (f) => ($("#fx", f).onclick = fecharFolha)); return; }
+    delete $("#folha").dataset.preso;
+    window.__ultimaLeitura = { ...r, foto: r.foto && r.foto.size };   // para conferência (testes)
+    const fotoEm = new Date(arquivo.lastModified || Date.now());
+    const certo = r.ts && r.valido && r.votos >= 3 && C.plausivel(r.ts, fotoEm);
+    const dup = MARCAS.find((m) => m.ts === r.ts || (r.nsr && m.nsr === r.nsr));
+    if (certo && !dup) { await salvarMarca(r.ts, r, "leitura"); return; }
+    confirmar(r, fotoEm, dup, lote);
+  }
+  async function salvarMarca(ts, r, origem) {
+    const m = { id: novoId(), ts, nsr: r.nsr || "", nome: r.nome || "", foto: r.foto || null, origem, votos: r.votos || 0, criado: new Date().toISOString() };
+    await por("marcas", m); MARCAS.push(m);
+    if (!CFG.inicio || ts.slice(0, 10) < CFG.inicio) { CFG.inicio = ts.slice(0, 10); await salvarCfg(); }   // cobra a partir do 1º dia com marcação
+    if (!CFG.nome && r.nome) { CFG.nome = r.nome.replace(/\b\w/g, (c) => c.toUpperCase()).replace(/\B\w/g, (c) => c.toLowerCase()); await salvarCfg(); }
+    fecharFolha(); render();
+    const dia = C.calcularDia(ts.slice(0, 10), MARCAS.filter((x) => x.ts.slice(0, 10) === ts.slice(0, 10)), TIPOS_DIA[ts.slice(0, 10)], CFG, hojeISO());
+    const rot = dia.marcas.find((x) => x.id === m.id)?.rotulo || "Marcação";
+    toast(`✓ ${rot} ${ts.slice(11, 16)} · ${C.dataBR(ts)}`, { rotulo: "Desfazer", fn: () => apagarMarca(m.id) });
+    if (rot === "Saída almoço" && ts.slice(0, 10) === hojeISO()) {   // saiu para o almoço: oferece o alarme da volta
+      const px = C.proxima(dia, CFG);
+      setTimeout(() => abrirFolha(`<h3>Bom almoço! 🍽️</h3><p class="sub">Saída às ${ts.slice(11, 16)}. A volta é às <b>${px.volta}</b>.</p>
+        <div class="aviso ouro">${ICO.alarme}<p>Quer que o celular toque às <b>${px.lembrete}</b> (5 minutos antes)?</p></div>
+        <div class="acoes"><button class="btn" id="fN">Agora não</button><button class="btn p" id="fS">${ICO.alarme} Criar alarme</button></div>`,
+        (f) => { $("#fN", f).onclick = fecharFolha; $("#fS", f).onclick = () => { fecharFolha(); criarAlarme(px.lembrete, "Voltar do almoço — bater o ponto às " + px.volta); }; }), 600);
+    }
+  }
+  async function apagarMarca(id) { await tira("marcas", id); MARCAS = MARCAS.filter((m) => m.id !== id); render(); toast("Marcação removida"); }
+
+  /** quando a leitura não tem certeza (ou parece repetida): mostra a foto e a data/hora para conferir com um toque */
+  function confirmar(r, fotoEm, dup, lote) {
+    const ts = r.ts && r.valido ? r.ts : C.dataISO(fotoEm) + "T" + C.fmtHM(fotoEm.getHours() * 60 + fotoEm.getMinutes());
+    const motivo = dup ? `Essa marcação parece já estar registrada (${C.dataBR(dup.ts)} às ${dup.ts.slice(11, 16)}${dup.nsr && dup.nsr === r.nsr ? ", mesmo NSR" : ""}).`
+      : !r.ts ? "Não consegui ler a data e a hora. Confira e ajuste se precisar." : "Li com pouca certeza — confira antes de salvar.";
+    abrirFolha(`<h3>Confira a marcação</h3><p class="sub">${esc(motivo)}</p>
+      ${r.foto ? `<img class="foto-rec" id="cfFoto" src="${URL.createObjectURL(r.foto)}" alt="Comprovante">` : ""}
+      <div class="grade2" style="margin-top:14px"><label class="campo"><span>Data</span><input type="date" id="cfD" value="${ts.slice(0, 10)}"></label>
+      <label class="campo"><span>Hora</span><input type="time" id="cfH" value="${ts.slice(11, 16)}"></label></div>
+      <div class="acoes"><button class="btn" id="cfN">${dup ? "Não salvar" : "Cancelar"}</button><button class="btn p" id="cfS">${ICO.ok} ${dup ? "Salvar mesmo assim" : "Confirmar"}</button></div>`,
+      (f) => { $("#cfN", f).onclick = fecharFolha; const im = $("#cfFoto", f); if (im) im.onclick = () => verFoto(im.src);
+        $("#cfS", f).onclick = () => { const d = $("#cfD", f).value, h = $("#cfH", f).value; if (!d || !h) return toast("Preencha data e hora"); salvarMarca(`${d}T${h}`, r, r.ts && `${d}T${h}` === r.ts ? "leitura" : "conferida"); }; });
+  }
+
+  /* ══════ UM DIA: marcações, fotos, tipo do dia ══════ */
+  function abrirDia(iso) {
+    const per = periodo(C.periodoDe(iso, CFG.fechamentoDia).id), d = per.dias.find((x) => x.iso === iso);
+    const dt = C.deISO(iso).toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" });
+    abrirFolha(`<h3 class="cap">${dt}</h3>
+      <p class="sub">${d.marcas.length ? `Trabalhado ${C.fmtDur(d.trab)} · previsto ${C.fmtDur(d.previsto)} · saldo <b class="${cls(d.saldo)}">${C.fmtSaldo(d.saldo)}</b>${d.almoco != null ? ` · almoço ${C.fmtDur(d.almoco)}` : ""}` : "Nenhuma marcação neste dia."}</p>
+      <div class="marca-lista">${d.marcas.map((m) => `<div class="ml">${m.foto ? `<img src="${urlFoto(m)}" data-ver="${m.id}" alt="">` : `<span class="sem">sem foto</span>`}
+        <div><b>${m.ts.slice(11, 16)}</b><small>${m.rotulo}${m.nsr ? " · NSR " + m.nsr : ""}${m.origem === "manual" ? " · digitada" : m.origem === "conferida" ? " · conferida" : ""}</small></div>
+        <button class="ic" data-tira="${m.id}" aria-label="Remover">${ICO.lixo}</button></div>`).join("")}</div>
+      <p class="sub" style="margin:14px 0 8px">Tipo do dia${C.feriado(iso) ? ` · feriado: ${esc(C.feriado(iso))}` : ""}</p>
+      <div class="tipos">${TIPOS.map(([k, n]) => `<button data-tipo="${k}" class="${d.tipo === k ? "on" : ""}">${n}</button>`).join("")}</div>
+      <div class="acoes"><button class="btn" id="dMan">${ICO.mais} Sem foto</button><button class="btn p" id="dFoto">${ICO.camera} Foto deste dia</button></div>`,
+      (f) => {
+        $$("[data-ver]", f).forEach((im) => (im.onclick = () => verFoto(im.src)));
+        $$("[data-tira]", f).forEach((b) => (b.onclick = async () => { if (!confirm("Remover esta marcação?")) return; await apagarMarca(b.dataset.tira); abrirDia(iso); }));
+        $$("[data-tipo]", f).forEach((b) => (b.onclick = async () => { const t = b.dataset.tipo; if (t === "normal" && !C.feriado(iso)) { await tira("dias", iso); delete TIPOS_DIA[iso]; } else { await por("dias", { iso, tipo: t }); TIPOS_DIA[iso] = t; } render(); abrirDia(iso); }));
+        $("#dFoto", f).onclick = () => { fecharFolha(); $("#inGaleria").click(); };
+        $("#dMan", f).onclick = () => abrirFolha(`<h3>Marcação sem foto</h3><p class="sub">Use só se perdeu o comprovante. Fica marcada como "digitada".</p>
+          <label class="campo"><span>Hora</span><input type="time" id="mH"></label>
+          <div class="acoes"><button class="btn" id="mN">Cancelar</button><button class="btn p" id="mS">Salvar</button></div>`,
+          (g) => { $("#mN", g).onclick = () => abrirDia(iso); $("#mS", g).onclick = async () => { const h = $("#mH", g).value; if (!h) return; await salvarMarca(`${iso}T${h}`, {}, "manual"); abrirDia(iso); }; });
+      });
+  }
+
+  /* ══════ FECHAMENTO: ZIP com planilha + fotos ══════ */
+  const nomeFoto = (m) => `fotos/${m.ts.slice(0, 10)}_${m.ts.slice(11, 13)}-${m.ts.slice(14, 16)}_${m.chave}.jpg`;
+  async function gerarZip(id) {
+    const p = periodo(id), S = C.fmtSaldo, D = C.fmtDur;
+    const sal = (n) => ({ v: S(n), s: n > 0 ? 2 : n < 0 ? 3 : 0 });
+    const SIT = { ok: "", faltando: "Marcação faltando", "sem-marcacao": "Sem marcação", andamento: "Em andamento", livre: "", futuro: "" };
+    const linhas = [["Data", "Dia", "Tipo", "Entrada", "Saída almoço", "Volta almoço", "Saída", "Extras", "Almoço", "Trabalhado", "Previsto", "Saldo", "Saldo (min)", "Observação"].map((v) => ({ v, s: 1 }))];
+    let acum = 0;
+    for (const d of p.dias) {
+      if (d.situacao === "futuro") continue;
+      acum += d.saldo;
+      const t = d.marcas.map((m) => m.ts.slice(11, 16)), tipo = TIPOS.find((x) => x[0] === d.tipo)?.[1] || "Dia normal";
+      linhas.push([`${C.dataBR(d.iso)}/${d.iso.slice(0, 4)}`, C.SEMANA[d.dow], d.util || d.tipo !== "normal" ? tipo : { v: "Fim de semana", s: 4 }, t[0] || "", t[1] || "", t[2] || "", t[3] || "", t.slice(4).join(" "),
+        d.almoco != null ? D(d.almoco) : "", d.trab ? D(d.trab) : "", d.previsto ? D(d.previsto) : "", d.previsto || d.trab ? sal(d.saldo) : "", d.previsto || d.trab ? d.saldo : "",
+        [SIT[d.situacao] || "", ...d.marcas.filter((m) => m.origem === "manual").map((m) => `${m.ts.slice(11, 16)} digitada`)].filter(Boolean).join(" · ")]);
+    }
+    linhas.push([], [{ v: "Total do período", s: 6 }, "", "", "", "", "", "", "", "", { v: D(p.trab), s: 6 }, { v: D(p.previsto), s: 6 }, { v: S(p.saldo), s: p.saldo >= 0 ? 2 : 3 }, p.saldo]);
+    const anterior = Object.values(PERIODOS).filter((x) => x.apagadoEm && x.id < id).reduce((s, x) => s + (x.saldo || 0), 0)
+      + periodosVivos().filter((x) => x.id < id).reduce((s, x) => s + x.saldo, 0);
+    const resumo = [[{ v: "Fechamento do ponto", s: 5 }], [],
+      ["Nome", CFG.nome || ""], ["Período", `${C.dataBR(p.inicio)}/${p.inicio.slice(0, 4)} a ${C.dataBR(p.fim)}/${p.fim.slice(0, 4)}`],
+      ["Jornada", `${CFG.entrada} às ${CFG.saida} · almoço ${CFG.almocoMin} min · ${D(C.jornadaMin(CFG))} por dia útil`], [],
+      ["Dias completos", p.dias.filter((d) => d.situacao === "ok").length], ["Pendências", p.pendencias],
+      ["Trabalhado", D(p.trab)], ["Previsto", D(p.previsto)],
+      [{ v: "Saldo do período", s: 6 }, { v: S(p.saldo) + (p.saldo >= 0 ? "  (banco de horas)" : "  (devendo)"), s: p.saldo >= 0 ? 2 : 3 }],
+      ["Saldo dos períodos anteriores", S(anterior)], [{ v: "Banco acumulado", s: 6 }, { v: S(anterior + p.saldo), s: anterior + p.saldo >= 0 ? 2 : 3 }], [],
+      [{ v: "Gerado pelo app Ponto em " + new Date().toLocaleString("pt-BR"), s: 4 }]];
+    const xlsx = await PontoZip.xlsx([{ nome: "Marcações", linhas, larguras: [12, 6, 14, 9, 13, 13, 9, 12, 9, 12, 10, 10, 11, 30] }, { nome: "Resumo", linhas: resumo, larguras: [30, 60] }]);
+    const arquivos = [{ nome: `Ponto_${id}.xlsx`, dados: xlsx }];
+    for (const d of p.dias) for (const m of d.marcas) if (m.foto) arquivos.push({ nome: nomeFoto(m), dados: new Uint8Array(await m.foto.arrayBuffer()) });
+    const csv = "data;hora;marcacao;nsr;origem\n" + p.dias.flatMap((d) => d.marcas.map((m) => [d.iso, m.ts.slice(11, 16), m.rotulo, m.nsr || "", m.origem].join(";"))).join("\n");
+    arquivos.push({ nome: "marcacoes.csv", dados: "\ufeff" + csv });
+    const nome = `Ponto_${p.inicio.slice(8)}-${p.inicio.slice(5, 7)}_a_${p.fim.slice(8)}-${p.fim.slice(5, 7)}-${p.fim.slice(0, 4)}.zip`;
+    const blob = PontoZip.zip(arquivos), arq = new File([blob], nome, { type: "application/zip" });
+    await por("periodos", { ...(PERIODOS[id] || {}), id, inicio: p.inicio, fim: p.fim, zipEm: new Date().toISOString(), saldo: p.saldo, trab: p.trab, previsto: p.previsto });
+    PERIODOS[id] = await um("periodos", id);
+    render();
+    abrirFolha(`<h3>ZIP pronto 📦</h3><p class="sub">${esc(nome)} · ${(blob.size / 1048576).toFixed(1)} MB · planilha + ${arquivos.length - 2} foto(s)</p>
+      <div class="aviso ouro">${ICO.zip}<p>Saldo do período: <b class="${cls(p.saldo)}">${S(p.saldo)}</b> ${p.saldo >= 0 ? "no banco de horas" : "devendo"}.</p></div>
+      <div class="acoes"><button class="btn" id="zB">${ICO.zip} Baixar</button>${navigator.canShare && navigator.canShare({ files: [arq] }) ? `<button class="btn p" id="zC">${ICO.compartilhar} Enviar (Drive, e-mail…)</button>` : ""}</div>
+      <p class="sub" style="margin-top:14px">Depois de guardar no PC, volte em Fechamento e toque em <b>Apagar período</b> para liberar espaço.</p>`,
+      (f) => { $("#zB", f).onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); a.remove(); };
+        const c = $("#zC", f); if (c) c.onclick = () => navigator.share({ files: [arq], title: nome }).catch(() => {}); });
+  }
+
+  function confirmarApagar(id) {
+    const p = periodo(id), n = MARCAS.filter((m) => m.ts.slice(0, 10) >= p.inicio && m.ts.slice(0, 10) <= p.fim).length;
+    abrirFolha(`<h3>Apagar o período?</h3><p class="sub">${C.dataBR(p.inicio)} → ${C.dataBR(p.fim)}/${p.fim.slice(0, 4)}: ${n} marcação(ões) e as fotos saem do celular. Não dá para desfazer.</p>
+      <div class="aviso">${ICO.ok}<p>Fica guardado só o resumo: trabalhado, previsto e o saldo de <b class="${cls(p.saldo)}">${C.fmtSaldo(p.saldo)}</b>, que continua no banco de horas.</p></div>
+      <label class="campo" style="margin-top:14px"><span>Para confirmar, digite APAGAR</span><input id="apC" autocomplete="off"></label>
+      <div class="acoes"><button class="btn" id="apN">Cancelar</button><button class="btn rosa" id="apS" disabled>${ICO.lixo} Apagar</button></div>`,
+      (f) => { const i = $("#apC", f), b = $("#apS", f); i.oninput = () => (b.disabled = i.value.trim().toUpperCase() !== "APAGAR");
+        $("#apN", f).onclick = fecharFolha;
+        b.onclick = async () => {
+          const ids = MARCAS.filter((m) => m.ts.slice(0, 10) >= p.inicio && m.ts.slice(0, 10) <= p.fim).map((m) => m.id);
+          await tx("marcas", "readwrite", (s) => { ids.forEach((k) => s.delete(k)); });
+          const diasP = Object.keys(TIPOS_DIA).filter((d) => d >= p.inicio && d <= p.fim);
+          await tx("dias", "readwrite", (s) => { diasP.forEach((k) => s.delete(k)); });
+          await por("periodos", { ...(PERIODOS[id] || {}), id, inicio: p.inicio, fim: p.fim, saldo: p.saldo, trab: p.trab, previsto: p.previsto, apagadoEm: new Date().toISOString() });
+          await carregar(); urls.forEach((u) => URL.revokeObjectURL(u)); urls.clear(); fecharFolha(); render(); toast("Período apagado — o saldo continua no banco ✓");
+        }; });
+  }
+
+  /* ══════ INÍCIO ══════ */
+  $$("nav button").forEach((b) => (b.onclick = () => ir(b.dataset.s)));
+  $("#btCamera").onclick = () => $("#inCamera").click();
+  $("#btGaleria").onclick = () => $("#inGaleria").click();
+  $("#inCamera").onchange = (e) => { const f = [...e.target.files]; e.target.value = ""; if (f.length) registrarArquivos(f); };
+  $("#inGaleria").onchange = (e) => { const f = [...e.target.files].sort((a, b) => a.lastModified - b.lastModified); e.target.value = ""; if (f.length) registrarArquivos(f); };
+  ligarAjustes();
+  abrir().then(carregar).then(() => {
+    render();
+    setInterval(renderHoje, 60000);
+    if (new Date().getDate() >= CFG.fechamentoDia) { const p = periodo(C.periodoDe(hojeISO(), CFG.fechamentoDia).id); if (hojeISO() >= p.fim && !(PERIODOS[p.id] || {}).zipEm) toast("Hoje fecha o ponto — gere o ZIP em Fechamento"); }
+    setTimeout(() => PontoLeitor.iniciar().catch(() => {}), 1500);   // já deixa o leitor pronto
+  }).catch((e) => { document.body.insertAdjacentHTML("beforeend", `<div class="vazio">Erro ao abrir os dados: ${esc(e.message)}</div>`); });
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  window.__ponto = { periodo, render, carregar, get MARCAS() { return MARCAS; } };   // para os testes
+})();
