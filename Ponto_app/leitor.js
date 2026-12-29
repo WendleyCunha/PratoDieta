@@ -93,7 +93,7 @@
     prog("Preparando a foto…", 0.05);
     const img = await createImageBitmap(arquivo, { imageOrientation: "from-image" });
     const longo = Math.max(img.width, img.height);
-    const k = longo > 1700 ? 1700 / longo : longo < 1100 ? Math.min(2, 1400 / longo) : 1;
+    const k = longo > 1500 ? 1500 / longo : longo < 1100 ? Math.min(2, 1400 / longo) : 1;
     const W = Math.round(img.width * k), H = Math.round(img.height * k);
     const base = cinza(img, W, H);
     const wk = await iniciar((s, p) => prog(s.includes("load") ? "Carregando o leitor (só na primeira vez)…" : "Lendo…", 0.05 + p * 0.25));
@@ -108,7 +108,7 @@
     let dh = null;
     if (ld) {
       prog("Conferindo data e hora…", 0.55);
-      const textos = await lerVariantes(wk, base, ld, [[2, null], [3, null], [4, null], [2, 0], [3, 0], [3, -20], [3, 20], [4, 10]], "0123456789/: PIS");
+      const textos = await lerVariantes(wk, base, ld, [[2, null], [3, null], [3, 0], [3, -20], [3, 20]], "0123456789/: PIS");
       textos.push(ld.t);
       dh = C.votarDataHora(textos, new Date(arquivo.lastModified || Date.now()));
     }
@@ -117,7 +117,7 @@
     const ln = linhas.find((l) => /N\s*S\s*R|C\s*N\s*P\s*J/i.test(l.t));
     if (ln) {
       prog("Conferindo o NSR…", 0.8);
-      const textos = await lerVariantes(wk, base, ln, [[2, null], [3, null], [3, 0], [3, -20], [3, 20]], "0123456789:/ NSRCJP");
+      const textos = await lerVariantes(wk, base, ln, [[3, null], [3, 0]], "0123456789:/ NSRCJP");
       textos.push(ln.t); nsr = C.votarNSR(textos);
     }
     // nome do trabalhador: a linha de letras logo acima da linha da data

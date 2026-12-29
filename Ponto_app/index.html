@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#07080c">
-<meta name="versao" content="2">
+<meta name="versao" content="3">
 <title>Ponto</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icone.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icone-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'">
 <style>
 :root{--fundo:#07080c;--ouro:#f0cb4e;--ouro2:#e8b33d;--ouro3:#a77a1c;--txt:#f4f4f6;--txt2:#b6bac4;--txt3:#7d8290;--vidro:rgba(255,255,255,.055);--vidro2:rgba(255,255,255,.09);
   --borda:rgba(255,255,255,.09);--borda2:rgba(255,255,255,.16);--verde:#34d399;--rosa:#fb7185;--ciano:#22d3ee;--violeta:#8b5cf6;--sans:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--titulo:"Space Grotesk",var(--sans)}
@@ -23,12 +23,11 @@ input:focus,select:focus{border-color:var(--ouro)}
 select option{background:#15161c}
 /* ── fundo: mar escuro com luz dourada, violeta e ciano (o "Abismo dourado" do DEV) ── */
 .mar{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
-.mar i{position:absolute;border-radius:50%;filter:blur(70px);opacity:.5;animation:boia 18s ease-in-out infinite alternate}
+.mar i{position:absolute;border-radius:50%;opacity:.55}
 .mar i:nth-child(1){width:60vw;height:60vw;left:-15vw;top:-12vw;background:radial-gradient(circle,rgba(232,179,61,.55),transparent 70%)}
-.mar i:nth-child(2){width:55vw;height:55vw;right:-20vw;top:30vh;background:radial-gradient(circle,rgba(139,92,246,.45),transparent 70%);animation-delay:-6s}
-.mar i:nth-child(3){width:50vw;height:50vw;left:10vw;bottom:-20vw;background:radial-gradient(circle,rgba(34,211,238,.32),transparent 70%);animation-delay:-11s}
-@keyframes boia{to{transform:translate(4vw,3vh) scale(1.08)}}
-.vidro{background:linear-gradient(160deg,rgba(255,255,255,.075),rgba(255,255,255,.03));border:1px solid var(--borda);border-radius:22px;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+.mar i:nth-child(2){width:55vw;height:55vw;right:-20vw;top:30vh;background:radial-gradient(circle,rgba(139,92,246,.45),transparent 70%);}
+.mar i:nth-child(3){width:50vw;height:50vw;left:10vw;bottom:-20vw;background:radial-gradient(circle,rgba(34,211,238,.32),transparent 70%);}
+.vidro{background:linear-gradient(160deg,rgba(30,31,38,.92),rgba(18,19,25,.92));border:1px solid var(--borda);border-radius:22px;
   box-shadow:0 18px 40px -22px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.08)}
 /* ── topo ── */
 .topo{display:flex;align-items:center;gap:12px;padding:calc(16px + env(safe-area-inset-top)) 18px 10px}
@@ -131,7 +130,7 @@ nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;
 nav button svg{width:22px;height:22px}
 nav button.ativa{color:#1a1206;background:linear-gradient(180deg,var(--ouro),var(--ouro2))}
 /* ── janelas ── */
-.veu{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:40;display:none;align-items:flex-end;justify-content:center;backdrop-filter:blur(4px)}
+.veu{position:fixed;inset:0;background:rgba(0,0,0,.66);z-index:40;display:none;align-items:flex-end;justify-content:center}
 .veu.aberto{display:flex;animation:fade .2s}
 @keyframes fade{from{opacity:0}}
 .folha{width:100%;max-width:620px;max-height:92vh;overflow:auto;border-radius:26px 26px 0 0;padding:20px 18px calc(22px + env(safe-area-inset-bottom));background:#101117;border:1px solid var(--borda);border-bottom:0;animation:sobe .3s cubic-bezier(.2,.9,.3,1.2)}
@@ -146,6 +145,7 @@ nav button.ativa{color:#1a1206;background:linear-gradient(180deg,var(--ouro),var
 .anel::after{content:"";width:62px;height:62px;border-radius:50%;background:#101117}
 .lendo b{font:700 17px var(--titulo);margin-top:16px}
 .lendo small{color:var(--txt3);margin-top:4px}
+.lendo .btn{margin-top:18px}
 .marca-lista{display:flex;flex-direction:column;gap:8px;margin:12px 0}
 .ml{display:flex;align-items:center;gap:12px;padding:10px;border-radius:16px;background:rgba(255,255,255,.04);border:1px solid var(--borda)}
 .ml img{width:52px;height:52px;object-fit:cover;border-radius:10px;background:#fff;flex:none}

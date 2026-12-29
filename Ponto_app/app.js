@@ -35,8 +35,8 @@
   const tx = (loja, modo, fn) => new Promise((ok, erro) => { const t = db.transaction(loja, modo), s = t.objectStore(loja); const r = fn(s); t.oncomplete = () => ok(r && r.result); t.onerror = () => erro(t.error); });
   const todos = (loja) => tx(loja, "readonly", (s) => s.getAll());
   const um = (loja, k) => tx(loja, "readonly", (s) => s.get(k));
-  const por = (loja, v) => tx(loja, "readwrite", (s) => s.put(v));
-  const tira = (loja, k) => tx(loja, "readwrite", (s) => s.delete(k));
+  const por = (loja, v) => { _vivos = null; return tx(loja, "readwrite", (s) => s.put(v)); };
+  const tira = (loja, k) => { _vivos = null; return tx(loja, "readwrite", (s) => s.delete(k)); };
 
   let CFG = { ...C.CONFIG_PADRAO }, MARCAS = [], TIPOS_DIA = {}, PERIODOS = {};
   async function carregar() {
@@ -55,10 +55,12 @@
     return C.calcularPeriodo(per, ms, TIPOS_DIA, CFG, hojeISO());
   }
   /** períodos com dados no celular (+ o atual), do mais novo ao mais velho */
+  let _vivos = null;
   function periodosVivos() {
+    if (_vivos) return _vivos;
     const ids = new Set(MARCAS.map((m) => C.periodoDe(m.ts.slice(0, 10), CFG.fechamentoDia).id));
     ids.add(C.periodoDe(hojeISO(), CFG.fechamentoDia).id);
-    return [...ids].filter((id) => !(PERIODOS[id] && PERIODOS[id].apagadoEm)).sort().reverse().map(periodo);
+    return (_vivos = [...ids].filter((id) => !(PERIODOS[id] && PERIODOS[id].apagadoEm)).sort().reverse().map(periodo));
   }
   function bancoTotal() {
     const apagados = Object.values(PERIODOS).filter((p) => p.apagadoEm).reduce((s, p) => s + (p.saldo || 0), 0);
@@ -68,6 +70,7 @@
 
   /* ══════ TELAS ══════ */
   function render() {
+    _vivos = null;
     const banco = bancoTotal();
     $("#bancoTopo").textContent = C.fmtSaldo(banco); $("#bancoTopo").className = cls(banco);
     $("#nomeTopo").textContent = CFG.nome ? CFG.nome.split(" ")[0] : "Meu registro";
@@ -201,10 +204,19 @@
   }
   async function registrar(arquivo, lote) {
     $("#folha").dataset.preso = "1";
-    abrirFolha(`<div class="lendo"><div class="anel" id="anel"></div><b id="lendoTxt">Lendo o comprovante…</b><small>Tudo aqui no celular, sem internet</small></div>`);
+    let desistiu = null;
+    const parar = new Promise((ok) => (desistiu = ok));
+    abrirFolha(`<div class="lendo"><div class="anel" id="anel"></div><b id="lendoTxt">Lendo o comprovante…</b><small>Tudo aqui no celular, sem internet</small>
+      <button class="btn" id="lendoCanc" hidden>Cancelar e conferir à mão</button></div>`, (f) => { $("#lendoCanc", f).onclick = () => desistiu("cancelou"); });
+    const tCanc = setTimeout(() => { const b = $("#lendoCanc"); if (b) b.hidden = false; }, 8000);
+    const tLim = setTimeout(() => desistiu("demorou"), 120000);
     let r;
-    try { r = await PontoLeitor.ler(arquivo, (txt, p) => { const a = $("#anel"); if (a) a.style.background = `conic-gradient(var(--ouro) ${Math.round(p * 100)}%,rgba(255,255,255,.08) 0)`; const t = $("#lendoTxt"); if (t) t.textContent = txt; }); }
-    catch (e) { delete $("#folha").dataset.preso; abrirFolha(`<h3>Não consegui abrir a foto</h3><p class="sub">${esc(e.message || e)}</p><div class="acoes"><button class="btn p" id="fx">Entendi</button></div>`, (f) => ($("#fx", f).onclick = fecharFolha)); return; }
+    try {
+      r = await Promise.race([PontoLeitor.ler(arquivo, (txt, p) => { const a = $("#anel"); if (a) a.style.background = `conic-gradient(var(--ouro) ${Math.round(p * 100)}%,rgba(255,255,255,.08) 0)`; const t = $("#lendoTxt"); if (t) t.textContent = txt; }), parar]);
+      if (typeof r === "string") r = { ts: "", valido: false, votos: 0, nsr: "", nome: "", foto: arquivo, cancelado: r };   // sem leitura: confere à mão, com a foto inteira
+    }
+    catch (e) { r = { ts: "", valido: false, votos: 0, nsr: "", nome: "", foto: arquivo, erro: String(e && e.message || e) }; }
+    finally { clearTimeout(tCanc); clearTimeout(tLim); }
     delete $("#folha").dataset.preso;
     window.__ultimaLeitura = { ...r, foto: r.foto && r.foto.size };   // para conferência (testes)
     const fotoEm = new Date(arquivo.lastModified || Date.now());
@@ -236,7 +248,7 @@
   function confirmar(r, fotoEm, dup, lote) {
     const ts = r.ts && r.valido ? r.ts : C.dataISO(fotoEm) + "T" + C.fmtHM(fotoEm.getHours() * 60 + fotoEm.getMinutes());
     const motivo = dup ? `Essa marcação parece já estar registrada (${C.dataBR(dup.ts)} às ${dup.ts.slice(11, 16)}${dup.nsr && dup.nsr === r.nsr ? ", mesmo NSR" : ""}).`
-      : !r.ts ? "Não consegui ler a data e a hora. Confira e ajuste se precisar." : "Li com pouca certeza — confira antes de salvar.";
+      : r.cancelado || r.erro ? "A leitura automática não terminou. Confira a data e a hora da foto e salve." : !r.ts ? "Não consegui ler a data e a hora. Confira e ajuste se precisar." : "Li com pouca certeza — confira antes de salvar.";
     abrirFolha(`<h3>Confira a marcação</h3><p class="sub">${esc(motivo)}</p>
       ${r.foto ? `<img class="foto-rec" id="cfFoto" src="${URL.createObjectURL(r.foto)}" alt="Comprovante">` : ""}
       <div class="grade2" style="margin-top:14px"><label class="campo"><span>Data</span><input type="date" id="cfD" value="${ts.slice(0, 10)}"></label>
@@ -356,8 +368,9 @@
 
   /* ══════ INÍCIO ══════ */
   $$("nav button").forEach((b) => (b.onclick = () => ir(b.dataset.s)));
-  $("#btCamera").onclick = () => $("#inCamera").click();
-  $("#btGaleria").onclick = () => $("#inGaleria").click();
+  const aquecer = () => PontoLeitor.iniciar().catch(() => {});   // carrega o leitor enquanto a pessoa tira a foto
+  $("#btCamera").onclick = () => { aquecer(); $("#inCamera").click(); };
+  $("#btGaleria").onclick = () => { aquecer(); $("#inGaleria").click(); };
   $("#inCamera").onchange = (e) => { const f = [...e.target.files]; e.target.value = ""; if (f.length) registrarArquivos(f); };
   $("#inGaleria").onchange = (e) => { const f = [...e.target.files].sort((a, b) => a.lastModified - b.lastModified); e.target.value = ""; if (f.length) registrarArquivos(f); };
   ligarAjustes();
@@ -366,7 +379,7 @@
     render();
     setInterval(renderHoje, 60000);
     if (new Date().getDate() >= CFG.fechamentoDia) { const p = periodo(C.periodoDe(hojeISO(), CFG.fechamentoDia).id); if (hojeISO() >= p.fim && !(PERIODOS[p.id] || {}).zipEm) toast("Hoje fecha o ponto — gere o ZIP em Fechamento"); }
-    setTimeout(() => PontoLeitor.iniciar().catch(() => {}), 1500);   // já deixa o leitor pronto
+
   }).catch((e) => { document.body.insertAdjacentHTML("beforeend", `<div class="vazio">Erro ao abrir os dados: ${esc(e.message)}</div>`); });
   /* ATUALIZAÇÃO SOZINHA: ao abrir, o Chrome confere se há versão nova no link; se houver, baixa em segundo plano
      e o app recarrega já atualizado (os dados do celular continuam). */
