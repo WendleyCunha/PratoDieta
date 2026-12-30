@@ -243,7 +243,22 @@
         (f) => { $("#fN", f).onclick = fecharFolha; $("#fS", f).onclick = () => { fecharFolha(); criarAlarme(px.lembrete, "Voltar do almoço — bater o ponto às " + px.volta); }; }), 600);
     }
   }
-  async function apagarMarca(id) { await tira("marcas", id); MARCAS = MARCAS.filter((m) => m.id !== id); render(); toast("Marcação removida"); }
+  async function apagarMarca(id) {
+    const m = MARCAS.find((x) => x.id === id);
+    const corpo = m && (m.pqi ? { ajuste: m.pqi } : m.origem === "digital" && m.nsr ? { nsr: +m.nsr, data: m.ts.slice(0, 10) } : null);
+    if (corpo && CONTA) {   // [v5] já está no PQI: apaga lá também (sem internet, fica na fila)
+      try { await Q.api("/excluir", corpo); }
+      catch (e) { if (!e.rede && e.status !== 401) return toast(e.message);
+        const f = (await um("cfg", "pqi_excluir")) || { id: "pqi_excluir", lista: [] }; f.lista.push(corpo); await por("cfg", f); }
+    }
+    await tira("marcas", id); MARCAS = MARCAS.filter((x) => x.id !== id); render(); toast(corpo && CONTA ? "Marcação removida daqui e do PQI" : "Marcação removida");
+  }
+  async function enviarExclusoes() {
+    const f = await um("cfg", "pqi_excluir"); if (!f || !f.lista.length) return;
+    const resto = [];
+    for (const c of f.lista) { try { await Q.api("/excluir", c); } catch (e) { if (e.rede || e.status >= 500 || e.status === 401) resto.push(c); } }
+    if (resto.length) await por("cfg", { id: "pqi_excluir", lista: resto }); else await tira("cfg", "pqi_excluir");
+  }
 
   /** quando a leitura não tem certeza (ou parece repetida): mostra a foto e a data/hora para conferir com um toque */
   function confirmar(r, fotoEm, dup, lote) {
@@ -274,7 +289,7 @@
       (f) => {
         $$("[data-ver]", f).forEach((im) => (im.onclick = () => verFoto(im.src)));
         $$("[data-tira]", f).forEach((b) => (b.onclick = async () => { const mm = MARCAS.find((x) => x.id === b.dataset.tira);
-          if (!confirm(mm && mm.enviado ? "Remover esta marcação deste celular? Ela já está no PQI e continua lá (para corrigir no PQI, fale com o RH)." : "Remover esta marcação?")) return; await apagarMarca(b.dataset.tira); abrirDia(iso); }));
+          if (!confirm(mm && mm.enviado ? "Remover esta marcação? Ela sai deste celular e também do PQI." : "Remover esta marcação?")) return; await apagarMarca(b.dataset.tira); abrirDia(iso); }));
         $$("[data-tipo]", f).forEach((b) => (b.onclick = async () => { const t = b.dataset.tipo; if (t === "normal" && !C.feriado(iso)) { await tira("dias", iso); delete TIPOS_DIA[iso]; } else { await por("dias", { iso, tipo: t }); TIPOS_DIA[iso] = t; } render(); abrirDia(iso); }));
         $("#dFoto", f).onclick = () => { fecharFolha(); $("#inGaleria").click(); };
         $("#dMan", f).onclick = () => abrirFolha(`<h3>Marcação sem foto</h3><p class="sub">Use só se perdeu o comprovante. Fica marcada como "digitada".</p>
@@ -485,6 +500,7 @@
   const enviarDepois = () => { clearTimeout(tEnvio); tEnvio = setTimeout(sincronizar, 8000); };   // dá tempo do "Desfazer"
   async function sincronizar(manual) {
     if (!CONTA || enviando || !(EU && EU.liberado)) { if (manual) toast(EU && !EU.liberado ? "O app ainda não foi liberado para você no PQI" : "Sem conexão com o PQI agora"); return; }
+    await enviarExclusoes().catch(() => {});
     const lista = pendentes().sort((a, b) => a.ts.localeCompare(b.ts));
     if (!lista.length) { if (manual) toast("Nada para enviar ✓"); return; }
     enviando = true; let ok = 0, erro = "";
