@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#07080c">
-<meta name="versao" content="5">
+<meta name="versao" content="6">
 <title>Ponto</title>
+<script>try{if(localStorage.getItem("ponto_tema")==="claro")document.documentElement.classList.add("claro");}catch(_){}</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icone.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icone-192.png">
@@ -181,6 +182,21 @@ nav button.ativa{color:#1a1206;background:linear-gradient(180deg,var(--ouro),var
 .passos{display:flex;flex-direction:column;gap:10px;margin-top:6px}
 .passos div{display:flex;gap:12px;align-items:flex-start;padding:12px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid var(--borda);font-size:14px}
 .passos b.n{width:26px;height:26px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--ouro);color:#1a1206;font:700 13px var(--titulo)}
+/* ── tema claro (toque no relógio do topo) ── */
+html.claro{--fundo:#F5F3EE;--txt:#15161C;--txt2:#4A4D57;--txt3:#7C808C;--vidro:rgba(20,20,30,.04);--vidro2:rgba(20,20,30,.06);--borda:rgba(20,20,30,.10);--borda2:rgba(20,20,30,.16);
+  --ouro:#C99212;--verde:#0E9F6E;--rosa:#E11D48;--ciano:#0891B2}
+html.claro .mar i{opacity:.35}
+html.claro .vidro{background:linear-gradient(160deg,rgba(255,255,255,.96),rgba(252,250,244,.96));box-shadow:0 14px 30px -20px rgba(60,45,10,.35),inset 0 1px 0 #fff}
+html.claro .folha,html.claro .anel::after{background:#FFFDF8} html.claro .folha{border-color:rgba(20,20,30,.1)}
+html.claro input,html.claro select{background:#fff;color:var(--txt)} html.claro select option{background:#fff}
+html.claro .marca,html.claro .ml,html.claro .passos div,html.claro .tipos button{background:rgba(20,20,30,.03)}
+html.claro .toast{background:#fff;color:var(--txt);border-color:rgba(20,20,30,.12)}
+html.claro .entrar{background:rgba(245,243,238,.97)}
+html.claro .camera,html.claro .btn.p,html.claro nav button.ativa,html.claro .tog.on{--ouro:#F0CB4E}
+html.claro .veu{background:rgba(30,25,10,.35)}
+html.claro .ic,html.claro .barra,html.claro .etiqueta{background:rgba(20,20,30,.06)}
+html.claro .tog{background:rgba(20,20,30,.15)}
+.logo{cursor:pointer;transition:transform .3s}.logo:active{transform:rotate(-25deg) scale(.92)}
 .rodape{color:var(--txt3);font-size:12px;text-align:center;margin-top:18px;line-height:1.6}
 </style>
 </head>
@@ -188,7 +204,7 @@ nav button.ativa{color:#1a1206;background:linear-gradient(180deg,var(--ouro),var
 <div class="mar"><i></i><i></i><i></i></div>
 
 <header class="topo">
-  <svg class="logo" viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="lg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1f1a10"/><stop offset="1" stop-color="#0b0a07"/></linearGradient><linearGradient id="lg2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f7e3a3"/><stop offset="1" stop-color="#c48a12"/></linearGradient></defs><rect x="8" y="8" width="104" height="104" rx="30" fill="url(#lg1)" stroke="rgba(245,210,122,.55)" stroke-width="1.5"/><circle cx="60" cy="60" r="30" fill="none" stroke="url(#lg2)" stroke-width="7"/><path d="M60 42v19l12 8" fill="none" stroke="url(#lg2)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <svg class="logo" id="btTema" viewBox="0 0 120 120" role="button" aria-label="Trocar tema claro/escuro"><defs><linearGradient id="lg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1f1a10"/><stop offset="1" stop-color="#0b0a07"/></linearGradient><linearGradient id="lg2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f7e3a3"/><stop offset="1" stop-color="#c48a12"/></linearGradient></defs><rect x="8" y="8" width="104" height="104" rx="30" fill="url(#lg1)" stroke="rgba(245,210,122,.55)" stroke-width="1.5"/><circle cx="60" cy="60" r="30" fill="none" stroke="url(#lg2)" stroke-width="7"/><path d="M60 42v19l12 8" fill="none" stroke="url(#lg2)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <div><h1>Pon<b>to</b></h1><small id="nomeTopo">Meu registro</small></div>
   <div class="banco vidro"><small>Banco de horas</small><b id="bancoTopo">0h00</b></div>
 </header>
