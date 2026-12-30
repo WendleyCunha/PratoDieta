@@ -540,6 +540,15 @@
   };
   mostrarInstalar();
 
+  /* ══════ TEMA CLARO / ESCURO (toque no relógio do topo) ══════ */
+  function aplicarTema(claro) {
+    document.documentElement.classList.toggle("claro", claro);
+    const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = claro ? "#F5F3EE" : "#07080c";
+    try { localStorage.setItem("ponto_tema", claro ? "claro" : "escuro"); } catch (_) {}
+  }
+  aplicarTema(document.documentElement.classList.contains("claro"));
+  $("#btTema").addEventListener("click", () => { const c = !document.documentElement.classList.contains("claro"); aplicarTema(c); toast(c ? "Tema claro ☀️" : "Tema escuro 🌙"); });
+
   /* ══════ INÍCIO ══════ */
   $$("nav button").forEach((b) => (b.onclick = () => ir(b.dataset.s)));
   const aquecer = () => PontoLeitor.iniciar().catch(() => {});   // carrega o leitor enquanto a pessoa tira a foto
