@@ -560,7 +560,7 @@
         <button class="btn p cheio" id="ferPedir" style="margin-top:14px"${saldo ? "" : " disabled"}>🌴 Pedir férias</button></div>
       <div class="rotulo">Meus pedidos</div>
       ${ped.length ? ped.map((f) => `<div class="vidro fer-ped"><span class="ic">${f.status === "aprovado" ? "🌴" : f.status === "recusado" ? "✋" : f.status === "cancelado" ? "—" : "⏳"}</span>
-        <div><b>${isoBR(f.inicio)} a ${isoBR(f.fim)}</b><small>${f.dias} dias · volta em ${isoBR(maisDias(f.fim, 1))}${f.motivo && f.status === "recusado" ? ` · motivo: ${esc(f.motivo)}` : ""}</small>
+        <div><b>${f.inicio ? `${isoBR(f.inicio)} a ${isoBR(f.fim)}` : "Férias de antes do app"}</b><small>${f.dias} dias${f.abono ? ` + ${f.abono} vendidos` : ""}${f.adiantar_13 ? " · 13º adiantado" : ""}${f.fim ? ` · volta em ${isoBR(maisDias(f.fim, 1))}` : ""}${f.motivo && f.status === "recusado" ? ` · motivo: ${esc(f.motivo)}` : ""}</small>
         ${["pedido", "gestor_ok"].includes(f.status) ? `<button class="btn" data-fcan="${f.id}" style="margin-top:8px;padding:6px 12px;font-size:12.5px">Cancelar pedido</button>` : ""}</div>
         <span class="fer-st ${f.status}">${SIT_FER[f.status] || f.status}</span></div>`).join("") : `<div class="vidro cx" style="color:var(--txt3)">Nenhum pedido ainda.</div>`}
       <p class="rodape" style="margin-top:8px">Regras (CLT): 30 dias por período, em até 3 partes — uma com 14 dias ou mais, as outras com 5 ou mais. Não pode começar nos 2 dias antes de folga ou feriado. O pedido vai para o seu gestor e depois para o RH.</p>`;
@@ -574,29 +574,34 @@
     abrirFolha(`<h3>🌴 Pedir férias</h3><p style="color:var(--txt3);font-size:14px;margin:-4px 0 12px">Saldo do período: <b>${saldo} dias</b> · tirar até ${isoBR(per.limite)}</p>
       <label class="campo"><span>Primeiro dia de férias</span><input type="date" id="fIni" min="${amanha}"></label>
       <div class="campo"><span>Quantos dias</span><div class="fer-dias" id="fDias">${opcoes.map((n, i) => `<button type="button" data-n="${n}" class="${i === 0 ? "on" : ""}">${n}</button>`).join("")}<input type="number" id="fOutro" min="5" max="${saldo}" placeholder="outro" style="width:86px;padding:8px 10px"></div></div>
+      <div class="campo"><span>Vender dias (abono — até 1/3)</span><div class="fer-dias" id="fVenda"><button type="button" data-v="0" class="on">Não</button>${[5, 10].map((n) => `<button type="button" data-v="${n}">${n} dias</button>`).join("")}</div></div>
+      <label class="tog-l" style="display:flex;align-items:center;gap:12px;margin:4px 0 12px;font-size:14px"><input type="checkbox" id="f13" style="width:20px;height:20px;accent-color:var(--ouro)">
+        <span>Adiantar a 1ª parcela do 13º<small style="display:block;color:var(--txt3);font-size:12px">${new Date().getMonth() === 0 ? "Pedido em janeiro: é seu direito." : "Fora de janeiro: a empresa decide."}</small></span></label>
       <label class="campo"><span>Recado para o gestor (opcional)</span><input id="fObs" maxlength="200" placeholder="Ex.: viagem com a família"></label>
       <div class="fer-prev" id="fPrev">Escolha o primeiro dia.</div>
       <div class="acoes"><button class="btn" id="fC">Cancelar</button><button class="btn p" id="fOk" disabled>Enviar pedido</button></div>`, (f) => {
-      let dias = opcoes[0];
+      let dias = opcoes[0], venda = 0;
       const prev = () => {
         const ini = $("#fIni", f).value, el = $("#fPrev", f), ok = $("#fOk", f);
         if (!ini) { el.className = "fer-prev"; el.textContent = "Escolha o primeiro dia."; ok.disabled = true; return; }
-        const avisos = [], resto = saldo - dias;
+        const avisos = [], resto = saldo - dias - venda;
         for (const k of [1, 2]) { const d = maisDias(ini, k), wd = (new Date(d + "T12:00:00").getDay() + 6) % 7;
           if (FER.feriados.includes(d) || !FER.jornada_dias.includes(wd)) { avisos.push(`Não pode começar nos 2 dias antes de ${FER.feriados.includes(d) ? "feriado" : "folga"} (${isoBR(d).slice(0, 5)}). Escolha outro dia.`); break; } }
         if (ini <= FER.hoje) avisos.push("Precisa começar a partir de amanhã.");
-        if (dias < 5 || dias > saldo) avisos.push(`De 5 a ${saldo} dias.`);
+        if (dias < 5 || dias + venda > saldo) avisos.push(venda ? `Descanso + venda passam do saldo (${saldo} dias).` : `De 5 a ${saldo} dias.`);
         if (resto > 0 && resto < 5) avisos.push(`Sobrariam ${resto} dia(s) — cada parte precisa ter pelo menos 5.`);
         el.className = "fer-prev" + (avisos.length ? " erro" : "");
-        el.innerHTML = avisos.length ? avisos.map(esc).join("<br>") : `De <b>${isoBR(ini)}</b> a <b>${isoBR(maisDias(ini, dias - 1))}</b> · ${dias} dias<br>Volta ao trabalho em <b>${isoBR(maisDias(ini, dias))}</b>${resto ? ` · ficam ${resto} dias para depois` : ""}`;
+        el.innerHTML = avisos.length ? avisos.map(esc).join("<br>") : `De <b>${isoBR(ini)}</b> a <b>${isoBR(maisDias(ini, dias - 1))}</b> · ${dias} dias<br>Volta ao trabalho em <b>${isoBR(maisDias(ini, dias))}</b>${venda ? `<br>Vende <b>${venda} dias</b> (recebe em dinheiro)` : ""}${$("#f13", f).checked ? "<br>Adianta a 1ª parcela do 13º" : ""}${resto ? ` · ficam ${resto} dias para depois` : ""}`;
         ok.disabled = !!avisos.length;
       };
       $$("#fDias button", f).forEach((b) => (b.onclick = () => { $$("#fDias button", f).forEach((x) => x.classList.remove("on")); b.classList.add("on"); dias = +b.dataset.n; $("#fOutro", f).value = ""; prev(); }));
       $("#fOutro", f).oninput = (e) => { $$("#fDias button", f).forEach((x) => x.classList.remove("on")); dias = +e.target.value || 0; prev(); };
       $("#fIni", f).onchange = prev;
+      $$("#fVenda button", f).forEach((b) => (b.onclick = () => { $$("#fVenda button", f).forEach((x) => x.classList.remove("on")); b.classList.add("on"); venda = +b.dataset.v; prev(); }));
+      $("#f13", f).onchange = prev;
       $("#fC", f).onclick = fecharFolha;
       $("#fOk", f).onclick = async () => { const ok = $("#fOk", f); ok.disabled = true; ok.textContent = "Enviando…";
-        try { FER = await Q.api("/ferias", { inicio: $("#fIni", f).value, dias, obs: $("#fObs", f).value }); fecharFolha(); toast("Pedido enviado para o seu gestor 🌴"); renderFerias(); }
+        try { FER = await Q.api("/ferias", { inicio: $("#fIni", f).value, dias, abono: venda, adiantar_13: $("#f13", f).checked, obs: $("#fObs", f).value }); fecharFolha(); toast("Pedido enviado para o seu gestor 🌴"); renderFerias(); }
         catch (e) { const el = $("#fPrev", f); el.className = "fer-prev erro"; el.textContent = e.message; ok.disabled = false; ok.textContent = "Enviar pedido"; } };
     });
   }
