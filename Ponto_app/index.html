@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#07080c">
-<meta name="versao" content="3">
+<meta name="versao" content="4">
 <title>Ponto</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icone.svg" type="image/svg+xml">
@@ -77,6 +77,19 @@ main{padding:6px 16px 20px;max-width:620px;margin:0 auto}
 .camera svg{width:52px;height:52px}
 .registrar b{font:700 18px var(--titulo);margin-top:22px}
 .registrar small{color:var(--txt3);font-size:13px;margin-top:3px}
+.botoes{display:flex;gap:34px;justify-content:center;flex-wrap:wrap}
+.botoes>div{display:flex;flex-direction:column;align-items:center;text-align:center;max-width:170px}
+.botoes>div[hidden]{display:none}
+.camera.dig{background:radial-gradient(circle at 35% 30%,#d7fbff,var(--ciano) 40%,#0ea5b7 70%,#0b6b78);box-shadow:0 0 0 8px rgba(34,211,238,.1),0 0 0 18px rgba(34,211,238,.05),0 24px 50px -10px rgba(34,211,238,.5)}
+.camera.dig::before{border-color:rgba(34,211,238,.4)}
+.botoes.dois{gap:10px;flex-wrap:nowrap}.botoes.dois>div{flex:1;max-width:none}
+.botoes.dois .camera{width:104px;height:104px}.botoes.dois .camera svg{width:44px;height:44px}.botoes.dois b{font-size:16px}
+.entrar{position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(7,8,12,.96)}
+.entrar.aberto{display:flex}
+.entrar .vidro{width:100%;max-width:420px;padding:22px 20px}
+.entrar h3{font:700 21px var(--titulo);margin-bottom:4px}.entrar .sub{color:var(--txt3);font-size:13px;margin-bottom:16px}
+.entrar .erro{color:#ffd0d7;background:rgba(251,113,133,.1);border:1px solid rgba(251,113,133,.35);border-radius:12px;padding:10px 12px;font-size:13px;margin-bottom:12px}
+.entrar .link{color:var(--ouro);font-weight:600;font-size:14px;margin-top:14px;display:block;width:100%;text-align:center}
 .galeria{margin-top:12px;color:var(--ouro);font-weight:600;font-size:14px;padding:8px 14px;border-radius:12px}
 /* ── botões ── */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:11px 16px;border-radius:14px;font-weight:600;background:var(--vidro2);border:1px solid var(--borda2)}
@@ -197,10 +210,19 @@ nav button.ativa{color:#1a1206;background:linear-gradient(180deg,var(--ouro),var
       <div id="hojeAviso"></div>
     </div>
     <div class="registrar">
-      <button class="camera" id="btCamera" aria-label="Registrar ponto com a câmera"><svg class="i" viewBox="0 0 24 24"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.2l1.3-2h6l1.3 2h1.2A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.6"/></svg></button>
-      <b>Registrar ponto</b>
-      <small>Fotografe o comprovante — o resto é comigo</small>
-      <button class="galeria" id="btGaleria">ou escolher da galeria</button>
+      <div class="botoes" id="botoes">
+        <div id="cxDigital" hidden>
+          <button class="camera dig" id="btDigital" aria-label="Bater o ponto com a digital"><svg class="i" viewBox="0 0 24 24"><path d="M12 11v3.5c0 2-.6 3.9-1.6 5.5M8.3 6.4A6 6 0 0 1 18 11v2.5c0 1.6-.2 3.2-.7 4.6M6 9.6A6 6 0 0 0 6 11v3c0 1.1-.3 2.2-.8 3.1M9 11a3 3 0 0 1 6 0v3c0 2.4-.6 4.6-1.7 6.5M3.6 7.5A9 9 0 0 1 12 2a9 9 0 0 1 8.6 6.3"/></svg></button>
+          <b>Bater com a digital</b>
+          <small>Precisa do GPS ligado, no local de trabalho</small>
+        </div>
+        <div id="cxFoto">
+          <button class="camera" id="btCamera" aria-label="Registrar ponto com a câmera"><svg class="i" viewBox="0 0 24 24"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.2l1.3-2h6l1.3 2h1.2A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.6"/></svg></button>
+          <b>Registrar ponto</b>
+          <small>Fotografe o comprovante — o resto é comigo</small>
+          <button class="galeria" id="btGaleria">ou escolher da galeria</button>
+        </div>
+      </div>
     </div>
     <input type="file" id="inCamera" accept="image/*" capture="environment" hidden>
     <input type="file" id="inGaleria" accept="image/*" multiple hidden>
@@ -242,12 +264,14 @@ nav button.ativa{color:#1a1206;background:linear-gradient(180deg,var(--ouro),var
       <div class="chave"><p>Tolerância da CLT<small>Até 10 minutos por dia não contam no banco</small></p><button class="tog" id="cTol" aria-label="Tolerância"></button></div>
       <div class="chave"><p>Trabalho aos sábados<small>Sábado conta como dia útil</small></p><button class="tog" id="cSab" aria-label="Sábado"></button></div>
     </div>
+    <div class="rotulo">Conta do PQI</div>
+    <div class="vidro cx" id="cxConta"></div>
     <div class="rotulo">Aparelho</div>
     <div class="vidro cx">
       <div class="chave" style="border:0;padding-top:0"><p>Espaço usado<small id="espaco">calculando…</small></p></div>
       <div class="chave"><p>Proteger os dados<small id="persist">Pede ao Chrome para não apagar sozinho</small></p><button class="btn" id="btPersist">Proteger</button></div>
     </div>
-    <p class="rodape">Tudo fica só neste celular. A leitura do comprovante é feita aqui mesmo, sem internet.<br>Para não perder nada, gere o ZIP todo fechamento e guarde no PC.<br><span id="versao"></span></p>
+    <p class="rodape">As marcações ficam neste celular e também no PQI (as da digital vão na hora; as fotos, assim que houver internet).<br>A leitura do comprovante é feita aqui mesmo, sem internet. Gere o ZIP todo fechamento e guarde no PC.<br><span id="versao"></span></p>
   </section>
 </main>
 
@@ -261,11 +285,13 @@ nav button.ativa{color:#1a1206;background:linear-gradient(180deg,var(--ouro),var
 <div class="veu" id="veu"><div class="folha" id="folha"></div></div>
 <div class="ver-foto" id="verFoto"><img alt="Comprovante"></div>
 <div class="toast" id="toast"></div>
+<div class="entrar" id="entrar"><div class="vidro" id="entrarCx"></div></div>
 
 <script src="lib/tesseract.min.js"></script>
 <script src="calc.js"></script>
 <script src="zip.js"></script>
 <script src="leitor.js"></script>
+<script src="pqi.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

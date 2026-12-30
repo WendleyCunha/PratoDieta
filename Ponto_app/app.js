@@ -74,7 +74,7 @@
     const banco = bancoTotal();
     $("#bancoTopo").textContent = C.fmtSaldo(banco); $("#bancoTopo").className = cls(banco);
     $("#nomeTopo").textContent = CFG.nome ? CFG.nome.split(" ")[0] : "Meu registro";
-    renderHoje(); renderMes(); renderFech(); renderAjustes();
+    renderHoje(); renderMes(); renderFech(); renderAjustes(); renderConta();
   }
 
   function renderHoje() {
@@ -225,15 +225,16 @@
     if (certo && !dup) { await salvarMarca(r.ts, r, "leitura"); return; }
     confirmar(r, fotoEm, dup, lote);
   }
-  async function salvarMarca(ts, r, origem) {
-    const m = { id: novoId(), ts, nsr: r.nsr || "", nome: r.nome || "", foto: r.foto || null, origem, votos: r.votos || 0, criado: new Date().toISOString() };
+  async function salvarMarca(ts, r, origem, extra) {
+    const m = { id: novoId(), ts, nsr: r.nsr || "", nome: r.nome || "", foto: r.foto || null, origem, votos: r.votos || 0, criado: new Date().toISOString(), ...(extra || {}) };
     await por("marcas", m); MARCAS.push(m);
     if (!CFG.inicio || ts.slice(0, 10) < CFG.inicio) { CFG.inicio = ts.slice(0, 10); await salvarCfg(); }   // cobra a partir do 1º dia com marcação
     if (!CFG.nome && r.nome) { CFG.nome = r.nome.replace(/\b\w/g, (c) => c.toUpperCase()).replace(/\B\w/g, (c) => c.toLowerCase()); await salvarCfg(); }
     fecharFolha(); render();
     const dia = C.calcularDia(ts.slice(0, 10), MARCAS.filter((x) => x.ts.slice(0, 10) === ts.slice(0, 10)), TIPOS_DIA[ts.slice(0, 10)], CFG, hojeISO());
     const rot = dia.marcas.find((x) => x.id === m.id)?.rotulo || "Marcação";
-    toast(`✓ ${rot} ${ts.slice(11, 16)} · ${C.dataBR(ts)}`, { rotulo: "Desfazer", fn: () => apagarMarca(m.id) });
+    if (origem === "digital") toast(`✓ ${rot} ${ts.slice(11, 16)} · registrada no PQI (NSR ${m.nsr})`);   // batida no PQI não se desfaz
+    else { toast(`✓ ${rot} ${ts.slice(11, 16)} · ${C.dataBR(ts)}`, { rotulo: "Desfazer", fn: () => apagarMarca(m.id) }); if (CONTA) enviarDepois(); }
     if (rot === "Saída almoço" && ts.slice(0, 10) === hojeISO()) {   // saiu para o almoço: oferece o alarme da volta
       const px = C.proxima(dia, CFG);
       setTimeout(() => abrirFolha(`<h3>Bom almoço! 🍽️</h3><p class="sub">Saída às ${ts.slice(11, 16)}. A volta é às <b>${px.volta}</b>.</p>
@@ -265,14 +266,15 @@
     abrirFolha(`<h3 class="cap">${dt}</h3>
       <p class="sub">${d.marcas.length ? `Trabalhado ${C.fmtDur(d.trab)} · previsto ${C.fmtDur(d.previsto)} · saldo <b class="${cls(d.saldo)}">${C.fmtSaldo(d.saldo)}</b>${d.almoco != null ? ` · almoço ${C.fmtDur(d.almoco)}` : ""}` : "Nenhuma marcação neste dia."}</p>
       <div class="marca-lista">${d.marcas.map((m) => `<div class="ml">${m.foto ? `<img src="${urlFoto(m)}" data-ver="${m.id}" alt="">` : `<span class="sem">sem foto</span>`}
-        <div><b>${m.ts.slice(11, 16)}</b><small>${m.rotulo}${m.nsr ? " · NSR " + m.nsr : ""}${m.origem === "manual" ? " · digitada" : m.origem === "conferida" ? " · conferida" : ""}</small></div>
+        <div><b>${m.ts.slice(11, 16)}</b><small>${m.rotulo}${m.nsr ? " · NSR " + m.nsr : ""}${m.origem === "manual" ? " · digitada" : m.origem === "conferida" ? " · conferida" : m.origem === "digital" ? " · digital" : ""}${m.enviado ? " · no PQI ✓" : ""}</small></div>
         <button class="ic" data-tira="${m.id}" aria-label="Remover">${ICO.lixo}</button></div>`).join("")}</div>
       <p class="sub" style="margin:14px 0 8px">Tipo do dia${C.feriado(iso) ? ` · feriado: ${esc(C.feriado(iso))}` : ""}</p>
       <div class="tipos">${TIPOS.map(([k, n]) => `<button data-tipo="${k}" class="${d.tipo === k ? "on" : ""}">${n}</button>`).join("")}</div>
       <div class="acoes"><button class="btn" id="dMan">${ICO.mais} Sem foto</button><button class="btn p" id="dFoto">${ICO.camera} Foto deste dia</button></div>`,
       (f) => {
         $$("[data-ver]", f).forEach((im) => (im.onclick = () => verFoto(im.src)));
-        $$("[data-tira]", f).forEach((b) => (b.onclick = async () => { if (!confirm("Remover esta marcação?")) return; await apagarMarca(b.dataset.tira); abrirDia(iso); }));
+        $$("[data-tira]", f).forEach((b) => (b.onclick = async () => { const mm = MARCAS.find((x) => x.id === b.dataset.tira);
+          if (!confirm(mm && mm.enviado ? "Remover esta marcação deste celular? Ela já está no PQI e continua lá (para corrigir no PQI, fale com o RH)." : "Remover esta marcação?")) return; await apagarMarca(b.dataset.tira); abrirDia(iso); }));
         $$("[data-tipo]", f).forEach((b) => (b.onclick = async () => { const t = b.dataset.tipo; if (t === "normal" && !C.feriado(iso)) { await tira("dias", iso); delete TIPOS_DIA[iso]; } else { await por("dias", { iso, tipo: t }); TIPOS_DIA[iso] = t; } render(); abrirDia(iso); }));
         $("#dFoto", f).onclick = () => { fecharFolha(); $("#inGaleria").click(); };
         $("#dMan", f).onclick = () => abrirFolha(`<h3>Marcação sem foto</h3><p class="sub">Use só se perdeu o comprovante. Fica marcada como "digitada".</p>
@@ -345,6 +347,162 @@
         }; });
   }
 
+  /* ══════ PQI: conta (login uma vez), digital com GPS e envio das fotos ══════ */
+  const Q = window.PontoPQI, FOTOS = ["leitura", "conferida", "manual"];
+  let CONTA = null, EU = null, soLocal = false;
+  const pendentes = () => (CONTA && !(EU && EU.foto === false) ? MARCAS.filter((m) => FOTOS.includes(m.origem) && !m.enviado && !m.recusada && m.ts.slice(0, 10) >= (CONTA.desde || "")) : []);
+  async function salvarConta(c) { CONTA = c; if (c) await por("cfg", { id: "pqi", ...c }); else await tira("cfg", "pqi"); }
+  async function perdeuConta(msg) { await salvarConta(null); EU = null; Q.usarToken(""); aplicarEu(); telaEntrar(msg || "Entre de novo com o seu login do PQI."); }
+  async function atualizarEu() {
+    if (!CONTA) return;
+    try { EU = await Q.api("/eu"); CONTA.nome = EU.nome; if (!CFG.nome && EU.nome) { CFG.nome = EU.nome; await salvarCfg(); render(); } }
+    catch (e) { if (e.status === 403) EU = { liberado: false, foto: true, locais: [], aviso: e.message }; }
+    aplicarEu(); sincronizar();
+  }
+  function aplicarEu() {
+    const dig = !!(CONTA && EU && EU.liberado && Q.temDigital());
+    $("#cxDigital").hidden = !dig;
+    $("#cxFoto").hidden = dig && EU.foto === false;   // foto desligada no PQI: fica só a digital
+    $("#botoes").classList.toggle("dois", !$("#cxDigital").hidden && !$("#cxFoto").hidden);
+    renderConta();
+  }
+  function renderConta() {
+    const cx = $("#cxConta");
+    if (!CONTA) { cx.innerHTML = `<p style="color:var(--txt3);font-size:13px">Não conectado: as marcações ficam só neste celular.</p><button class="btn p cheio" id="ctEntrar" style="margin-top:12px">Entrar com o login do PQI</button>`; $("#ctEntrar").onclick = () => telaEntrar(); return; }
+    const n = pendentes().length, rec = MARCAS.filter((m) => m.recusada).length;
+    const sit = !EU ? "Sem resposta do PQI agora (sem internet?). Nada se perde: fica guardado aqui." : !EU.liberado ? (EU.aviso || "O app ainda não foi liberado para você no PQI.")
+      : `Digital ${EU.digital ? "cadastrada neste celular ✓" : "ainda não cadastrada (é pedida na 1ª batida)"} · foto ${EU.foto ? "liberada" : "desligada pelo RH"}`;
+    cx.innerHTML = `<div class="chave" style="border:0;padding-top:0"><p>${esc((EU && EU.nome) || CONTA.nome || CONTA.email)}<small>${esc(CONTA.email)}</small></p></div>
+      <div class="chave"><p>Situação<small>${esc(sit)}</small></p></div>
+      ${EU && EU.liberado ? `<div class="chave"><p>Onde a digital vale<small>${EU.locais.length ? EU.locais.map((l) => `${esc(l.nome)} (até ${l.raio} m)`).join(" · ") : "Nenhum local com GPS cadastrado no PQI ainda."}</small></p></div>` : ""}
+      <div class="chave"><p>Envio das fotos ao PQI<small>${n ? `${n} marcação(ões) esperando envio` : "tudo enviado ✓"}${rec ? ` · ${rec} recusada(s) pelo PQI` : ""}</small></p>${n ? '<button class="btn" id="ctEnviar">Enviar agora</button>' : ""}</div>
+      <div class="chave"><p>Sair desta conta<small>As marcações deste celular continuam aqui.</small></p><button class="btn rosa" id="ctSair">Sair</button></div>`;
+    const b = $("#ctEnviar"); if (b) b.onclick = () => sincronizar(true);
+    $("#ctSair").onclick = async () => { if (!confirm("Sair da conta do PQI neste celular? Para bater pela digital, vai precisar entrar de novo.")) return;
+      try { await Q.api("/sair", {}); } catch (_) {} await salvarConta(null); EU = null; Q.usarToken(""); aplicarEu(); telaEntrar(); };
+  }
+
+  /* tela de entrada (login do PQI) e "Esqueci minha senha" (vai para Pedidos de acesso no PQI) */
+  let tEsp = null;
+  function erroEntrar(t) { const e = $("#enErro"); if (e) { e.textContent = t || ""; e.hidden = !t; } }
+  async function telaEntrar(msg, email) {
+    clearTimeout(tEsp);
+    const el = $("#entrar"), cx = $("#entrarCx"); el.classList.add("aberto");
+    const ped = await um("cfg", "pqi_pedido");
+    if (ped && !email) return esperarLiberacao(ped);
+    cx.innerHTML = `<h3>Entrar no Ponto</h3><p class="sub">Use o mesmo e-mail e senha do PQI. É só desta vez: depois este celular fica conectado e você bate o ponto com a digital.</p>
+      ${msg ? `<div class="erro">${esc(msg)}</div>` : ""}<div class="erro" id="enErro" hidden></div>
+      <form id="enForm"><label class="campo"><span>E-mail</span><input id="enEmail" type="email" autocomplete="username" inputmode="email" required value="${esc(email || "")}"></label>
+      <label class="campo"><span>Senha</span><input id="enSenha" type="password" autocomplete="current-password" required></label>
+      <button class="btn p cheio" id="enOk">Entrar</button></form>
+      <button class="link" id="enEsq">Esqueci minha senha</button>
+      ${MARCAS.length ? '<button class="link" id="enLocal" style="color:var(--txt3);font-weight:500">Agora não — ver as marcações guardadas neste celular</button>' : ""}`;
+    $("#enEsq", cx).onclick = () => esqueci($("#enEmail", cx).value.trim());
+    const lc = $("#enLocal", cx); if (lc) lc.onclick = () => { soLocal = true; el.classList.remove("aberto"); renderConta(); };
+    $("#enForm", cx).onsubmit = async (ev) => {
+      ev.preventDefault(); const b = $("#enOk", cx); b.disabled = true; b.textContent = "Entrando…"; erroEntrar("");
+      try { await entrar($("#enEmail", cx).value.trim(), $("#enSenha", cx).value, () => (b.textContent = "Acordando o PQI… (pode levar 1 min)")); }
+      catch (e) { erroEntrar(e.message); b.disabled = false; b.textContent = "Entrar"; }
+    };
+  }
+  async function entrar(email, senha, aoDemorar) {
+    const r = await Q.api("/login", { email, senha, aparelho: navigator.userAgent.slice(0, 160) }, null, aoDemorar);
+    await salvarConta({ token: r.token, email: r.eu.email, nome: r.eu.nome, desde: C.periodoDe(hojeISO(), CFG.fechamentoDia).inicio });   // envia as fotos a partir do período atual
+    Q.usarToken(r.token, perdeuConta); EU = r.eu; soLocal = false;
+    if (!CFG.nome && EU.nome) { CFG.nome = EU.nome; await salvarCfg(); }
+    $("#entrar").classList.remove("aberto"); render(); aplicarEu(); toast(`Conectado ao PQI ✓ ${EU.nome ? "— olá, " + EU.nome.split(" ")[0] : ""}`); sincronizar();
+  }
+  function esqueci(email) {
+    const cx = $("#entrarCx");
+    cx.innerHTML = `<h3>Esqueci minha senha</h3><p class="sub">O pedido vai para o administrador do PQI (Pedidos de acesso). Quando ele liberar, você cria a senha nova aqui mesmo.</p>
+      <div class="erro" id="enErro" hidden></div>
+      <form id="esForm"><label class="campo"><span>E-mail</span><input id="esEmail" type="email" inputmode="email" required value="${esc(email || "")}"></label>
+      <button class="btn p cheio" id="esOk">Pedir senha nova</button></form><button class="link" id="esVolta">Voltar</button>`;
+    $("#esVolta", cx).onclick = () => telaEntrar(null, $("#esEmail", cx).value.trim() || " ");
+    $("#esForm", cx).onsubmit = async (ev) => {
+      ev.preventDefault(); const em = $("#esEmail", cx).value.trim(), b = $("#esOk", cx); b.disabled = true; erroEntrar("");
+      try { const r = await Q.api("/esqueci", { email: em }); const ped = { id: "pqi_pedido", codigo: r.codigo, email: em, em: new Date().toISOString() };
+        await por("cfg", ped); esperarLiberacao(ped); }
+      catch (e) { erroEntrar(e.message); b.disabled = false; }
+    };
+  }
+  async function esperarLiberacao(ped) {
+    const cx = $("#entrarCx"); $("#entrar").classList.add("aberto");
+    const cancelar = async (msg) => { clearTimeout(tEsp); await tira("cfg", "pqi_pedido"); telaEntrar(msg, ped.email); };
+    cx.innerHTML = `<h3>Pedido enviado</h3><p class="sub">Pedido de senha nova para <b>${esc(ped.email)}</b>. Avise o administrador: ele libera em PQI › Pedidos de acesso. Pode fechar o app — quando voltar, continua daqui.</p>
+      <div class="lendo" style="padding:14px 0"><div class="anel" style="background:conic-gradient(var(--ouro) 30%,rgba(255,255,255,.08) 0)"></div><b id="esSit">Esperando a liberação…</b></div>
+      <button class="link" id="esCanc">Cancelar o pedido</button>`;
+    $("#esCanc", cx).onclick = () => cancelar();
+    const olhar = async () => {
+      let r; try { r = await Q.api("/esqueci/" + encodeURIComponent(ped.codigo)); } catch (_) { tEsp = setTimeout(olhar, 15000); return; }
+      if (r.status === "pendente") { tEsp = setTimeout(olhar, 6000); return; }
+      if (r.status === "recusado") return cancelar("O administrador recusou o pedido" + (r.motivo ? ": " + r.motivo : "."));
+      if (r.status !== "liberado") return cancelar("O pedido venceu. Peça de novo.");
+      cx.innerHTML = `<h3>Crie a senha nova</h3><p class="sub">Liberado${r.liberado_por ? " por " + esc(r.liberado_por) : ""}. A senha nova vale também para o PQI.</p><div class="erro" id="enErro" hidden></div>
+        <form id="nsForm"><label class="campo"><span>Senha nova</span><input id="ns1" type="password" autocomplete="new-password" required minlength="8"></label>
+        <label class="campo"><span>Repita a senha</span><input id="ns2" type="password" autocomplete="new-password" required></label>
+        <button class="btn p cheio" id="nsOk">Salvar e entrar</button></form>`;
+      $("#nsForm", cx).onsubmit = async (ev) => {
+        ev.preventDefault(); const s1 = $("#ns1", cx).value, b = $("#nsOk", cx); erroEntrar("");
+        if (s1 !== $("#ns2", cx).value) return erroEntrar("As duas senhas não são iguais.");
+        b.disabled = true;
+        try { await Q.api(`/esqueci/${encodeURIComponent(ped.codigo)}/senha`, { senha: s1 }); await tira("cfg", "pqi_pedido"); await entrar(ped.email, s1); }
+        catch (e) { erroEntrar(e.message); b.disabled = false; }
+      };
+    };
+    olhar();
+  }
+
+  /* bater com a digital: GPS → leitor do celular → PQI grava a batida (hora do servidor) → guarda aqui também */
+  let batendo = false;
+  const fmtDist = (m) => (m >= 1000 ? (m / 1000).toFixed(1).replace(".", ",") + " km" : m + " m");
+  async function baterComDigital() {
+    if (batendo) return; batendo = true;
+    const passo = (t, p) => { $("#folha").dataset.preso = "1"; abrirFolha(`<div class="lendo"><div class="anel" style="background:conic-gradient(var(--ciano) ${p}%,rgba(255,255,255,.08) 0)"></div><b>${esc(t)}</b><small>Não feche o app</small></div>`); };
+    try {
+      passo("Pegando a localização…", 20);
+      const pos = await Q.gps();
+      const locais = (EU && EU.locais) || [];
+      if (!locais.length) throw new Error("Nenhum local com GPS foi cadastrado no PQI ainda. Fale com o RH.");
+      const perto = locais.map((l) => ({ ...l, d: Q.distancia(pos, l) })).sort((a, b) => a.d - b.d)[0];
+      if (perto.d > perto.raio) throw new Error(`Você está a ${fmtDist(perto.d)} de ${perto.nome}. A digital só vale até ${perto.raio} m do local.` + (pos.precisao > 60 ? ` (O GPS está impreciso agora: ±${Math.round(pos.precisao)} m. Tente perto de uma janela.)` : ""));
+      if (!EU.digital) { passo("Primeira vez: cadastre a digital deste celular", 45); await Q.cadastrarDigital(); EU.digital = true; }
+      passo("Encoste o dedo no leitor…", 70);
+      const r = await Q.baterDigital(pos);
+      delete $("#folha").dataset.preso;
+      await salvarMarca(`${r.data}T${r.hora}`, { nsr: String(r.nsr), nome: r.nome }, "digital", { enviado: true, local: r.local, distancia: r.distancia, selo: r.hash });
+      renderConta();
+    } catch (e) {
+      delete $("#folha").dataset.preso;
+      const msg = e.name === "NotAllowedError" ? "A digital não foi confirmada (cancelada ou demorou). Tente de novo."
+        : e.name === "InvalidStateError" ? "Este celular já tem uma digital cadastrada para o Ponto. Peça ao RH para liberar o celular de novo." : e.message || String(e);
+      abrirFolha(`<h3>O ponto não foi registrado</h3><div class="aviso rosa">${ICO.falta}<p>${esc(msg)}</p></div><div class="acoes"><button class="btn p" id="dgOk">Entendi</button></div>`, (f) => ($("#dgOk", f).onclick = fecharFolha));
+    } finally { batendo = false; }
+  }
+
+  /* envio das marcações por foto (ou digitadas) ao PQI — entram no espelho como inclusão, com a foto */
+  let enviando = false, tEnvio = null;
+  const enviarDepois = () => { clearTimeout(tEnvio); tEnvio = setTimeout(sincronizar, 8000); };   // dá tempo do "Desfazer"
+  async function sincronizar(manual) {
+    if (!CONTA || enviando || !(EU && EU.liberado)) { if (manual) toast(EU && !EU.liberado ? "O app ainda não foi liberado para você no PQI" : "Sem conexão com o PQI agora"); return; }
+    const lista = pendentes().sort((a, b) => a.ts.localeCompare(b.ts));
+    if (!lista.length) { if (manual) toast("Nada para enviar ✓"); return; }
+    enviando = true; let ok = 0, erro = "";
+    try {
+      for (const m of lista) {
+        try {
+          const r = await Q.api("/foto", { ts: m.ts, origem: m.origem, nsr: m.nsr || "", foto: await Q.fotoReduzida(m.foto), local_id: m.id });
+          m.enviado = true; m.pqi = r.ajuste; await por("marcas", m); ok++;
+        } catch (e) {
+          if (e.rede || !e.status || e.status === 401 || e.status === 403 || e.status === 429 || e.status >= 500) { erro = e.message; break; }
+          m.recusada = e.message; await por("marcas", m); erro = `Marcação de ${C.dataBR(m.ts)} ${m.ts.slice(11, 16)} recusada: ${e.message}`;
+        }
+      }
+    } finally { enviando = false; }
+    renderConta();
+    if (manual || (erro && ok)) toast(erro ? (ok ? `${ok} enviada(s). ` : "") + erro : `${ok} marcação(ões) enviada(s) ao PQI ✓`);
+  }
+
   /* ══════ INSTALAR O APP (botão na tela Hoje) ══════
      Chrome/Edge no Android e no PC: abre a janela oficial de instalação. iPhone, WhatsApp ou navegador sem
      suporte: mostra o passo a passo. Some sozinho quando o app já está instalado. */
@@ -371,6 +529,10 @@
   const aquecer = () => PontoLeitor.iniciar().catch(() => {});   // carrega o leitor enquanto a pessoa tira a foto
   $("#btCamera").onclick = () => { aquecer(); $("#inCamera").click(); };
   $("#btGaleria").onclick = () => { aquecer(); $("#inGaleria").click(); };
+  $("#btDigital").onclick = baterComDigital;
+  addEventListener("online", () => sincronizar());
+  let ultEu = Date.now();
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && CONTA && Date.now() - ultEu > 120000) { ultEu = Date.now(); atualizarEu(); } });
   $("#inCamera").onchange = (e) => { const f = [...e.target.files]; e.target.value = ""; if (f.length) registrarArquivos(f); };
   $("#inGaleria").onchange = (e) => { const f = [...e.target.files].sort((a, b) => a.lastModified - b.lastModified); e.target.value = ""; if (f.length) registrarArquivos(f); };
   ligarAjustes();
@@ -378,6 +540,8 @@
     if (!CFG.inicio) { CFG.inicio = hojeISO(); await salvarCfg(); }   // primeiro uso: não cobra os dias antes de instalar
     render();
     setInterval(renderHoje, 60000);
+    CONTA = (await um("cfg", "pqi")) || null; if (CONTA) delete CONTA.id;
+    if (CONTA) { Q.usarToken(CONTA.token, perdeuConta); aplicarEu(); atualizarEu(); } else { aplicarEu(); telaEntrar(); }
     if (new Date().getDate() >= CFG.fechamentoDia) { const p = periodo(C.periodoDe(hojeISO(), CFG.fechamentoDia).id); if (hojeISO() >= p.fim && !(PERIODOS[p.id] || {}).zipEm) toast("Hoje fecha o ponto — gere o ZIP em Fechamento"); }
 
   }).catch((e) => { document.body.insertAdjacentHTML("beforeend", `<div class="vazio">Erro ao abrir os dados: ${esc(e.message)}</div>`); });
@@ -394,5 +558,5 @@
     navigator.serviceWorker.register("sw.js").then((r) => { r.update().catch(() => {}); setInterval(() => r.update().catch(() => {}), 6 * 3600 * 1000); }).catch(() => {});
     try { if (sessionStorage.getItem("ponto.atualizado")) { sessionStorage.removeItem("ponto.atualizado"); setTimeout(() => toast("Ponto atualizado para a versão " + VERSAO + " ✓"), 800); } } catch (_) {}
   }
-  window.__ponto = { periodo, render, carregar, get MARCAS() { return MARCAS; } };   // para os testes
+  window.__ponto = { periodo, render, carregar, sincronizar, get MARCAS() { return MARCAS; }, get CONTA() { return CONTA; }, get EU() { return EU; } };   // para os testes
 })();
