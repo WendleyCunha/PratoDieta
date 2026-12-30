@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#07080c">
-<meta name="versao" content="6">
+<meta name="versao" content="7">
 <title>Ponto</title>
 <script>try{if(localStorage.getItem("ponto_tema")==="claro")document.documentElement.classList.add("claro");}catch(_){}</script>
 <link rel="manifest" href="manifest.webmanifest">
@@ -197,6 +197,21 @@ html.claro .veu{background:rgba(30,25,10,.35)}
 html.claro .ic,html.claro .barra,html.claro .etiqueta{background:rgba(20,20,30,.06)}
 html.claro .tog{background:rgba(20,20,30,.15)}
 .logo{cursor:pointer;transition:transform .3s}.logo:active{transform:rotate(-25deg) scale(.92)}
+/* férias */
+.fer-saldo{display:flex;align-items:center;gap:16px}
+.fer-saldo .big{font:700 44px/1 var(--titulo);background:linear-gradient(135deg,#f7e3a3,var(--ouro) 55%,#c98d1d);-webkit-background-clip:text;background-clip:text;color:transparent}
+.fer-per{font-size:13px;color:var(--txt2);margin-top:4px;line-height:1.5}
+.fer-ped{display:flex;align-items:center;gap:12px;padding:12px 14px;margin-bottom:10px}
+.fer-ped .ic{font-size:22px}
+.fer-ped b{display:block;font-size:15px} .fer-ped small{display:block;color:var(--txt3);font-size:12.5px;margin-top:2px}
+.fer-st{margin-left:auto;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:4px 9px;border-radius:99px;white-space:nowrap}
+.fer-st.pedido{background:rgba(240,203,78,.16);color:var(--ouro)} .fer-st.gestor_ok{background:rgba(34,211,238,.14);color:var(--ciano)}
+.fer-st.aprovado{background:rgba(52,211,153,.15);color:var(--verde)} .fer-st.recusado{background:rgba(251,113,133,.15);color:var(--rosa)} .fer-st.cancelado{background:rgba(255,255,255,.07);color:var(--txt3)}
+.fer-dias{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 4px}
+.fer-dias button{padding:8px 14px;border-radius:99px;border:1px solid var(--borda2);font-weight:600;color:var(--txt)}
+.fer-dias button.on{background:linear-gradient(180deg,var(--ouro),var(--ouro2,#e8b33d));color:#1a1206;border-color:transparent}
+.fer-prev{margin-top:10px;padding:12px 14px;border-radius:14px;background:rgba(240,203,78,.08);border:1px solid rgba(240,203,78,.25);font-size:14px;line-height:1.5}
+.fer-prev.erro{background:rgba(251,113,133,.1);border-color:rgba(251,113,133,.35)}
 .rodape{color:var(--txt3);font-size:12px;text-align:center;margin-top:18px;line-height:1.6}
 </style>
 </head>
@@ -266,6 +281,11 @@ html.claro .tog{background:rgba(20,20,30,.15)}
   </section>
 
   <!-- AJUSTES -->
+  <section class="secao" id="s-fer">
+    <div class="rotulo">Minhas férias</div>
+    <div id="ferCorpo"><div class="vidro cx" style="color:var(--txt3)">Carregando…</div></div>
+  </section>
+
   <section class="secao" id="s-aj">
     <div class="rotulo">Minha jornada</div>
     <div class="vidro cx">
@@ -295,6 +315,7 @@ html.claro .tog{background:rgba(20,20,30,.15)}
   <button class="ativa" data-s="hoje"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>Hoje</button>
   <button data-s="mes"><svg class="i" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/></svg>Mês</button>
   <button data-s="fech"><svg class="i" viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>Fechamento</button>
+  <button data-s="fer" id="navFer" hidden><svg class="i" viewBox="0 0 24 24"><path d="M12 21V11"/><path d="M12 11c-1.5-3-4.5-4-8-3 2 .5 4 2 4.5 4M12 11c1.5-3 4.5-4 8-3-2 .5-4 2-4.5 4M12 11c-.5-3.5 1-6 4-7.5M12 11c.5-3.5-1-6-4-7.5"/><path d="M5 21h14"/></svg>Férias</button>
   <button data-s="aj"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>Ajustes</button>
 </nav>
 

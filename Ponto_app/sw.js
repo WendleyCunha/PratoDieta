@@ -1,5 +1,5 @@
 /* Ponto — funciona sem internet: guarda o app e o leitor no celular na primeira vez. */
-const CACHE = "ponto-v6";
+const CACHE = "ponto-v7";
 const ARQ = ["./", "index.html", "app.js", "calc.js", "zip.js", "leitor.js", "pqi.js", "manifest.webmanifest", "icone.svg", "icone-192.png", "icone-512.png", "icone-512-mask.png",
   "lib/tesseract.min.js"];   // o leitor (core e idioma, ~6 MB) é guardado na primeira leitura, não na abertura
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARQ)).then(() => self.skipWaiting())));
