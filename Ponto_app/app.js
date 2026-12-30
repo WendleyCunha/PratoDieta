@@ -175,7 +175,7 @@
   }
 
   /* ══════ NAVEGAÇÃO, JANELAS, AVISOS ══════ */
-  function ir(s) { $$("nav button").forEach((b) => b.classList.toggle("ativa", b.dataset.s === s)); $$(".secao").forEach((x) => x.classList.toggle("ativa", x.id === "s-" + s)); scrollTo(0, 0); if (s === "aj") espaco(); }
+  function ir(s) { $$("nav button").forEach((b) => b.classList.toggle("ativa", b.dataset.s === s)); $$(".secao").forEach((x) => x.classList.toggle("ativa", x.id === "s-" + s)); scrollTo(0, 0); if (s === "aj") espaco(); if (s === "fer") renderFerias(); }
   function abrirFolha(html, aoAbrir) { $("#folha").innerHTML = html; $("#veu").classList.add("aberto"); aoAbrir && aoAbrir($("#folha")); }
   function fecharFolha() { $("#veu").classList.remove("aberto"); }
   $("#veu").addEventListener("click", (e) => { if (e.target.id === "veu" && !$("#folha").dataset.preso) fecharFolha(); });
@@ -375,6 +375,7 @@
     aplicarEu(); sincronizar();
   }
   function aplicarEu() {
+    $("#navFer").hidden = !(CONTA && EU && EU.liberado);   // férias: só para quem está liberado no PQI
     const dig = !!(CONTA && EU && EU.liberado && Q.temDigital());
     $("#cxDigital").hidden = !dig;
     $("#cxFoto").hidden = dig && EU.foto === false;   // foto desligada no PQI: fica só a digital
@@ -539,6 +540,66 @@
       <div class="acoes"><button class="btn p" id="iOk">Entendi</button></div>`, (f) => ($("#iOk", f).onclick = fecharFolha));
   };
   mostrarInstalar();
+
+
+  /* ══════ FÉRIAS (v7): saldo, pedido com as regras da CLT, acompanhamento ══════ */
+  const isoBR = (d) => (d ? d.split("-").reverse().join("/") : "");
+  const maisDias = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+  const SIT_FER = { pedido: "Aguardando o gestor", gestor_ok: "Aguardando o RH", aprovado: "Aprovada", recusado: "Recusada", cancelado: "Cancelada" };
+  let FER = null;
+  async function renderFerias() {
+    const cx = $("#ferCorpo");
+    if (!CONTA || !EU || !EU.liberado) { cx.innerHTML = `<div class="vidro cx" style="color:var(--txt3)">Entre com o seu login do PQI para pedir férias.</div>`; return; }
+    try { FER = await Q.api("/ferias"); } catch (e) { cx.innerHTML = `<div class="vidro cx"><div class="aviso rosa">${ICO.falta}<p>${esc(e.message)}</p></div></div>`; return; }
+    const h = FER.hoje, livres = FER.periodos.filter((x) => x.libera_em <= h && x.saldo > 0), prox = FER.periodos.find((x) => x.libera_em > h);
+    const saldo = livres.reduce((s, x) => s + x.saldo, 0);
+    const ped = FER.pedidos;
+    cx.innerHTML = !FER.admissao ? `<div class="vidro cx"><div class="aviso">${ICO.falta}<p>Sua <b>data de contratação</b> ainda não está no cadastro. Peça ao RH para incluir — sem ela o app não calcula as férias.</p></div></div>` : `
+      <div class="vidro cx"><div class="fer-saldo"><span class="big">${saldo}</span><div><b>dia(s) de férias para tirar</b>
+        <div class="fer-per">Contratação: ${isoBR(FER.admissao)}${livres.map((x) => `<br>Período ${isoBR(x.de)}–${isoBR(x.ate)}: <b>${x.saldo} dias</b> · ${x.vencido ? `<b style="color:var(--rosa)">⚠ venceu em ${isoBR(x.limite)} — fale com o RH</b>` : "tirar até " + isoBR(x.limite)}`).join("")}${prox ? `<br>Próximo período libera em <b>${isoBR(prox.libera_em)}</b>` : ""}</div></div></div>
+        <button class="btn p cheio" id="ferPedir" style="margin-top:14px"${saldo ? "" : " disabled"}>🌴 Pedir férias</button></div>
+      <div class="rotulo">Meus pedidos</div>
+      ${ped.length ? ped.map((f) => `<div class="vidro fer-ped"><span class="ic">${f.status === "aprovado" ? "🌴" : f.status === "recusado" ? "✋" : f.status === "cancelado" ? "—" : "⏳"}</span>
+        <div><b>${isoBR(f.inicio)} a ${isoBR(f.fim)}</b><small>${f.dias} dias · volta em ${isoBR(maisDias(f.fim, 1))}${f.motivo && f.status === "recusado" ? ` · motivo: ${esc(f.motivo)}` : ""}</small>
+        ${["pedido", "gestor_ok"].includes(f.status) ? `<button class="btn" data-fcan="${f.id}" style="margin-top:8px;padding:6px 12px;font-size:12.5px">Cancelar pedido</button>` : ""}</div>
+        <span class="fer-st ${f.status}">${SIT_FER[f.status] || f.status}</span></div>`).join("") : `<div class="vidro cx" style="color:var(--txt3)">Nenhum pedido ainda.</div>`}
+      <p class="rodape" style="margin-top:8px">Regras (CLT): 30 dias por período, em até 3 partes — uma com 14 dias ou mais, as outras com 5 ou mais. Não pode começar nos 2 dias antes de folga ou feriado. O pedido vai para o seu gestor e depois para o RH.</p>`;
+    const b = $("#ferPedir"); if (b) b.onclick = () => pedirFerias(livres[0]);
+    $$("[data-fcan]", cx).forEach((x) => (x.onclick = async () => { if (!confirm("Cancelar este pedido de férias?")) return;
+      try { FER = await Q.api(`/ferias/${x.dataset.fcan}/cancelar`, {}); toast("Pedido cancelado"); renderFerias(); } catch (e) { toast(e.message); } }));
+  }
+  function pedirFerias(per) {
+    const saldo = per.saldo, amanha = maisDias(FER.hoje, 1);
+    const opcoes = [...new Set([saldo, 30, 20, 15, 14, 10, 5].filter((n) => n <= saldo && n >= 5))].sort((a, b) => b - a);
+    abrirFolha(`<h3>🌴 Pedir férias</h3><p style="color:var(--txt3);font-size:14px;margin:-4px 0 12px">Saldo do período: <b>${saldo} dias</b> · tirar até ${isoBR(per.limite)}</p>
+      <label class="campo"><span>Primeiro dia de férias</span><input type="date" id="fIni" min="${amanha}"></label>
+      <div class="campo"><span>Quantos dias</span><div class="fer-dias" id="fDias">${opcoes.map((n, i) => `<button type="button" data-n="${n}" class="${i === 0 ? "on" : ""}">${n}</button>`).join("")}<input type="number" id="fOutro" min="5" max="${saldo}" placeholder="outro" style="width:86px;padding:8px 10px"></div></div>
+      <label class="campo"><span>Recado para o gestor (opcional)</span><input id="fObs" maxlength="200" placeholder="Ex.: viagem com a família"></label>
+      <div class="fer-prev" id="fPrev">Escolha o primeiro dia.</div>
+      <div class="acoes"><button class="btn" id="fC">Cancelar</button><button class="btn p" id="fOk" disabled>Enviar pedido</button></div>`, (f) => {
+      let dias = opcoes[0];
+      const prev = () => {
+        const ini = $("#fIni", f).value, el = $("#fPrev", f), ok = $("#fOk", f);
+        if (!ini) { el.className = "fer-prev"; el.textContent = "Escolha o primeiro dia."; ok.disabled = true; return; }
+        const avisos = [], resto = saldo - dias;
+        for (const k of [1, 2]) { const d = maisDias(ini, k), wd = (new Date(d + "T12:00:00").getDay() + 6) % 7;
+          if (FER.feriados.includes(d) || !FER.jornada_dias.includes(wd)) { avisos.push(`Não pode começar nos 2 dias antes de ${FER.feriados.includes(d) ? "feriado" : "folga"} (${isoBR(d).slice(0, 5)}). Escolha outro dia.`); break; } }
+        if (ini <= FER.hoje) avisos.push("Precisa começar a partir de amanhã.");
+        if (dias < 5 || dias > saldo) avisos.push(`De 5 a ${saldo} dias.`);
+        if (resto > 0 && resto < 5) avisos.push(`Sobrariam ${resto} dia(s) — cada parte precisa ter pelo menos 5.`);
+        el.className = "fer-prev" + (avisos.length ? " erro" : "");
+        el.innerHTML = avisos.length ? avisos.map(esc).join("<br>") : `De <b>${isoBR(ini)}</b> a <b>${isoBR(maisDias(ini, dias - 1))}</b> · ${dias} dias<br>Volta ao trabalho em <b>${isoBR(maisDias(ini, dias))}</b>${resto ? ` · ficam ${resto} dias para depois` : ""}`;
+        ok.disabled = !!avisos.length;
+      };
+      $$("#fDias button", f).forEach((b) => (b.onclick = () => { $$("#fDias button", f).forEach((x) => x.classList.remove("on")); b.classList.add("on"); dias = +b.dataset.n; $("#fOutro", f).value = ""; prev(); }));
+      $("#fOutro", f).oninput = (e) => { $$("#fDias button", f).forEach((x) => x.classList.remove("on")); dias = +e.target.value || 0; prev(); };
+      $("#fIni", f).onchange = prev;
+      $("#fC", f).onclick = fecharFolha;
+      $("#fOk", f).onclick = async () => { const ok = $("#fOk", f); ok.disabled = true; ok.textContent = "Enviando…";
+        try { FER = await Q.api("/ferias", { inicio: $("#fIni", f).value, dias, obs: $("#fObs", f).value }); fecharFolha(); toast("Pedido enviado para o seu gestor 🌴"); renderFerias(); }
+        catch (e) { const el = $("#fPrev", f); el.className = "fer-prev erro"; el.textContent = e.message; ok.disabled = false; ok.textContent = "Enviar pedido"; } };
+    });
+  }
 
   /* ══════ TEMA CLARO / ESCURO (toque no relógio do topo) ══════ */
   function aplicarTema(claro) {
