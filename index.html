@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0f5132"><meta name="versao" content="6"><meta name="novidades" content="O treino virou aula: os bonecos se mexem e, ao tocar em Iniciar, séries, descansos e exercícios passam sozinhos."><title>PratoDieta</title>
+<meta name="theme-color" content="#0f5132"><meta name="versao" content="7"><meta name="novidades" content="Agora dá para falar o que você comeu: o app monta a lista e você escolhe a refeição."><title>PratoDieta</title>
 <script>
 (function(){try{var L=localStorage,v=+document.querySelector("meta[name=versao]").content,n=+L.getItem("mp_v")||0;
 if(n&&n===+L.getItem("mp_tent")&&n!==v){L.setItem("mp_ruim",n);L.removeItem("mp_v");L.removeItem("mp_html");L.removeItem("mp_tent");return}
@@ -90,6 +90,7 @@ textarea{width:100%;min-height:140px;border:1.5px solid #87a08f;border-radius:12
 .an.ok .btn.sec{background:#fff}
 .cx ul{margin:0 0 18px;padding-left:20px}.av{background:#fff3d1;padding:12px 16px;font-weight:500}
 .vis i{position:absolute;inset:27% 9%;border:3px solid var(--manga);border-radius:16px;box-shadow:0 0 0 999px #0006}
+.acoes button:nth-child(3){grid-column:1/-1}.vz{display:grid;grid-template-columns:120px 1fr 48px;gap:8px 12px;padding:12px 0 14px 16px;border-top:1px solid var(--linha)}.vz:first-child{border-top:0}.vz label{margin:0;font-size:14px}.vz .va{grid-column:1/3;min-width:0}.vz .x{height:48px;align-self:start}.vk{grid-column:2/4;align-self:end;padding:0 16px 6px 0}.vk b{display:block;font-size:18px}.vk small{display:block;color:var(--suave);font-size:14px;line-height:1.25}.vz.fa{background:#fff3d1}.vm{font-weight:600;font-size:17px;margin-bottom:14px}
 #sc{font-weight:600;font-size:17px;margin-bottom:16px}
 </style></head><body>
 <div class="app" id="app"></div>
@@ -279,7 +280,7 @@ function hoje(){
  const nome=dia===h?"Hoje":dia===soma(h,-1)?"Ontem":dt(dia).toLocaleDateString("pt-BR",{weekday:"short",day:"numeric",month:"short"});
  $("#app").innerHTML=`<header class="balanca"><div class="barra"><button data-d="-1" aria-label="Dia anterior">‹</button><h1>${nome}</h1><button data-d="1" aria-label="Próximo dia" ${dia>=h?"disabled":""}>›</button></div>${prato(l,t,m)}
  <div class="macros"><span>Proteína <b>${f0(t.p)}${comRegras()?"/"+protAlvo():""} g</b></span><span>Carboidrato <b>${f0(t.c)} g</b></span><span>Gordura <b>${f0(t.f)} g</b></span></div>
- <div class="acoes"><button data-bus>${ICL}Buscar alimento</button><button data-cod>${ICB}Ler código de barras</button></div></header>
+ <div class="acoes"><button data-bus>${ICL}Buscar alimento</button><button data-cod>${ICB}Ler código de barras</button><button data-mic>${ICM}Falar o que comi</button></div></header>
  <main>${salvaOk?"":`<p class="erro">Este navegador não está guardando os dados. Use o aplicativo instalado.</p>`}${cartaoRegras()}${REF.map((n,i)=>{const x=l.filter(a=>a.r===i);return`<section class="bloco"><div class="cab"><h2><i style="background:${COR[i]}"></i>${n}<small>${x.length?f0(tot(x).k)+" kcal":""}</small></h2><button class="mais" data-add="${i}" aria-label="Adicionar em ${n}">Adicionar</button></div>${x.map(a=>`<div class="linha"><button class="item" data-ed="${a.id}"><span>${esc(a.n)}<small>${f0(a.g)} g</small></span><b>${f0(a.k*a.g/100)} kcal</b></button><button class="x" data-del="${a.id}" aria-label="Excluir ${esc(a.n)}">×</button></div>`).join("")}</section>`}).join("")}<button class="btn sec" data-dica>Ver uma dica</button></main>`;
 }
 let jan3=null;
@@ -537,9 +538,9 @@ function lista(){
  $("#res").innerHTML=r.map(a=>`<button class="item" data-f="${todos.indexOf(a)}"><span>${esc(a.n)}<small>${a.t<0?"Meu alimento":CATS[a.t]}</small></span><b>${f0(a.k)} kcal</b></button>`).join("")||`<p class="pad">Nenhum alimento com esse nome. Leia o código de barras da embalagem ou cadastre abaixo.</p>`;
 }
 function busca(){
- $("#folha").innerHTML=`<div><div class="busca">${topo("Adicionar em "+REF[ref].toLowerCase())}<div class="bq"><input id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Buscar alimento" aria-label="Buscar alimento" value="${esc(termo)}"><button data-cod aria-label="Ler código de barras">${ICB}</button></div></div>
+ $("#folha").innerHTML=`<div><div class="busca">${topo(ESC?"Escolher alimento":"Adicionar em "+REF[ref].toLowerCase())}<div class="bq"><input id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Buscar alimento" aria-label="Buscar alimento" value="${esc(termo)}">${ESC?"":`<button data-cod aria-label="Ler código de barras">${ICB}</button><button data-mic aria-label="Falar o que comi">${ICM}</button>`}</div></div>
  <div class="chips">${[[-1,"Todos"]].concat(CATS.map((c,i)=>[i,c]).filter(x=>x[0]!==9||S.meus.length)).map(([i,c])=>`<button data-c="${i}" aria-pressed="${cat===i}">${c}</button>`).join("")}</div>
- <div style="padding:0 16px"><p class="nota" style="margin-bottom:8px">Calorias por 100 g</p><div class="bloco" id="res"></div><button class="btn sec" data-novo>Cadastrar outro alimento</button></div></div>`;lista();
+ <div style="padding:0 16px"><p class="nota" style="margin-bottom:8px">Calorias por 100 g</p><div class="bloco" id="res"></div>${ESC?"":`<button class="btn sec" data-novo>Cadastrar outro alimento</button>`}</div></div>`;lista();
 }
 function pesar(a,ed){
  abrir(()=>{
@@ -573,6 +574,127 @@ function novo(o,pre){const v=o||pre||{};
  if(er){$("#en").textContent=er;$("#en").hidden=false;return}
  const a=Object.assign(o||{},{n,k,p:m[0],c:m[1],f:m[2],t:-1},pre?{cod:pre.cod}:{});delete a.av;delete a.o;if(!S.meus.includes(a))S.meus.push(a);salvar();camada.pop();pesar(a)};
 }
+/* ---------- voz: entende uma frase como "400 gramas de arroz, 1 ovo frito e 200 gramas de batata frita" ---------- */
+const NUMS={um:1,uma:1,dois:2,duas:2,tres:3,quatro:4,cinco:5,seis:6,sete:7,oito:8,nove:9,dez:10,onze:11,doze:12,treze:13,quatorze:14,catorze:14,quinze:15,dezesseis:16,dezessete:17,dezoito:18,dezenove:19,vinte:20,trinta:30,quarenta:40,cinquenta:50,sessenta:60,setenta:70,oitenta:80,noventa:90,cem:100,cento:100,duzentos:200,duzentas:200,trezentos:300,trezentas:300,quatrocentos:400,quatrocentas:400,quinhentos:500,quinhentas:500,seiscentos:600,seiscentas:600,setecentos:700,setecentas:700,oitocentos:800,oitocentas:800,novecentos:900,novecentas:900,mil:1000,meio:.5,meia:.5};
+const UNI={g:"g",gr:"g",grama:"g",gramas:"g",kg:"kg",quilo:"kg",quilos:"kg",kilo:"kg",kilos:"kg",ml:"g",mililitro:"g",mililitros:"g",l:"kg",litro:"kg",litros:"kg",colher:"colher",colheres:"colher",concha:"concha",conchas:"concha",copo:"copo",copos:"copo",xicara:"xícara",xicaras:"xícara",fatia:"fatia",fatias:"fatia",pedaco:"pedaço",pedacos:"pedaço",unidade:"un",unidades:"un",prato:"prato",pratos:"prato",escumadeira:"escumadeira",escumadeiras:"escumadeira",pegador:"pegador",pegadores:"pegador",lata:"lata",latas:"lata",latinha:"lata",latinhas:"lata",garrafa:"garrafa",garrafas:"garrafa",taca:"taça",tacas:"taça",dose:"dose",doses:"dose",pote:"pote",potes:"pote",tigela:"tigela",tigelas:"tigela",punhado:"punhado",punhados:"punhado",gomo:"gomo",gomos:"gomo",posta:"posta",postas:"posta",folha:"folha",folhas:"folha",rodela:"rodela",rodelas:"rodela",bola:"bola",bolas:"bola",cacho:"cacho",cachos:"cacho",bife:"bife",bifes:"bife",file:"filé",files:"filé",barra:"barra",barras:"barra",porcao:"porção",porcoes:"porção"};
+const FICA={bife:1,"filé":1,barra:1},COLH={sopa:"colher de sopa",cha:"colher de chá",cafe:"colher de café",sobremesa:"colher de sobremesa",servir:"colher de servir"};
+// peso médio de cada medida, em gramas. Sempre aparece como aproximado para a pessoa conferir
+const GER={"colher de sopa":20,"colher de chá":5,"colher de café":2,"colher de sobremesa":10,"colher de servir":45,concha:100,copo:200,"xícara":200,fatia:40,"pedaço":60,prato:250,escumadeira:80,pegador:100,lata:350,garrafa:600,"taça":150,dose:50,pote:170,tigela:300,punhado:25,gomo:60,posta:100,folha:10,rodela:15,bola:60,cacho:150,bife:100,"filé":100,barra:25};
+const CASA=[[/^clara de ovo/,{un:35}],[/^gema/,{un:15}],[/^ovo de codorna/,{un:10}],[/^ovo /,{un:50}],[/^omelete/,{un:120}],
+[/^arroz|^baiao|^risoto|^galinhada|^farofa|^cuscuz de/,{"colher de sopa":25,escumadeira:85,"xícara":160,concha:120}],[/^feijao-trop|^tutu/,{"colher de sopa":30,concha:120}],[/^feijao|^lentilha|^feijoada|^caldo de fei/,{concha:140,"colher de sopa":20}],
+[/^macarr|^yakisoba|^nhoque|^ravioli/,{pegador:110,prato:220}],[/^lasanha|^canelone/,{"pedaço":200,fatia:200}],[/^batata frita/,{"porção":100,punhado:40}],[/^batata-ing/,{un:140}],[/^batata-doce|^mandioca|^cara /,{un:150,"pedaço":70}],
+[/^almondega/,{un:50}],[/^linguica|^paio/,{un:60}],[/^salsicha/,{un:50}],[/^hamburguer (bovino|de frango)/,{un:80}],[/^hamburguer|^cheeseb|^x-egg/,{un:180}],[/^coxa de/,{un:55}],[/^sobrecoxa/,{un:65}],[/^coxinha da asa/,{un:25}],[/^asa/,{un:35}],[/^coracao/,{un:6}],[/empanado/,{un:20}],
+[/^peito de frango|^file|^tilapia|^merluza|^pescada|^salmao|^pintado|^contraf|^alcatra|^patinho|^maminha|^bife|^picanha|^bisteca|^figado bov|^coxao/,{un:100}],[/^sardinha/,{un:35,lata:85}],[/^atum/,{lata:120,"colher de sopa":16}],[/^carne moida/,{"colher de sopa":25}],
+[/^presunto|^apresuntado|^mortadela|^peito de peru|^blanquet|^queijo (muc|prato|prov)/,{fatia:20,un:20}],[/^salame/,{fatia:5}],[/^queijo minas|^ricota|^queijo coalho/,{fatia:30,"pedaço":30}],[/^queijo (parm|ral)/,{"colher de sopa":10}],[/^bacon/,{fatia:10}],
+[/^pao frances/,{un:50}],[/^pao (de forma|de aveia|de milho|de soja|de gluten|integral)/,{un:25,fatia:25}],[/^pao de queijo/,{un:40}],[/^pao de hamb|^pao doce|^pao sov|^croissant|^brioche|^sonho/,{un:60}],[/^bisnag/,{un:20}],[/^torrada/,{un:8}],[/^tapioca/,{un:80}],
+[/^biscoito rech/,{un:13}],[/^biscoito|^wafer/,{un:6}],[/^bolo|^panetone|^chocotone|^torta|^rosca/,{un:60,fatia:60,"pedaço":60}],[/^aveia|^gergelim|^linhaca|^flocos|^cereal|^achocolatado em|^leite em po/,{"colher de sopa":10,"xícara":40}],
+[/^azeite|^oleo/,{"colher de sopa":13,"colher de chá":4.5,"colher de sobremesa":9,un:null}],[/^manteiga|^margarina|^requeijao/,{"colher de sopa":15,"colher de chá":5}],[/^maionese|^creme de leite|^nata|^leite de coco|^molho|^shoyu|^extrato/,{"colher de sopa":15,"colher de chá":5}],[/^acucar/,{"colher de sopa":12,"colher de chá":4}],
+[/^cafe/,{un:50,copo:200,"xícara":50}],[/^iogurte|^petit/,{un:170,pote:170}],[/^leite ferm/,{un:80}],[/^cerveja|^refrig|^energ|^agua ton/,{un:350}],[/^cachaca/,{un:50}],[/^vinho|^espum/,{un:150}],[/^suco|^leite (int|des|sem|de soja)|^agua|^caldo de cana|^cha |^milk|^achocolatado pr|^refresco|^capuc|^bebida/,{un:200}],
+[/^banana-nan|^banana da|^banana pac/,{un:90}],[/^banana/,{un:60}],[/^maca |^pera/,{un:130}],[/^laranja/,{un:140,gomo:12}],[/^tangerina|^mexerica/,{un:120,gomo:10}],[/^mamao pap/,{un:280,fatia:100}],[/^mamao|^melao/,{fatia:150}],[/^melancia/,{fatia:200}],[/^abacaxi/,{fatia:75,rodela:75}],[/^manga /,{un:240}],[/^morango/,{un:12}],[/^uva (it|ru)/,{un:8,cacho:150}],[/^kiwi/,{un:75}],[/^goiaba (ver|bra)/,{un:150}],[/^caqui|^pessego$/,{un:100}],[/^ameixa fr|^caju$/,{un:45}],[/^abacate/,{un:400,"colher de sopa":35}],[/^limao/,{un:60}],
+[/^tomate/,{un:100,rodela:15}],[/^alface/,{folha:10,un:null}],[/^cenoura crua|^chuchu|^pepino/,{un:100,rodela:5}],[/^azeitona/,{un:4}],[/^palmito/,{un:40}],
+[/^pastel|^coxinha de|^empada|^quibe|^esfiha|^risso|^acaraje|^crepe|^misto|^bauru|^cachorro|^sandu/,{un:100}],[/^croquete|^bolinho/,{un:30}],[/^pizza/,{fatia:110,un:110,"pedaço":110}],[/^sushi/,{un:20}],[/^pamonha/,{un:160}],
+[/^chocolate|^barra de/,{barra:25,un:25}],[/^brigad|^trufa|^pacoca|^bala|^alfajor|^pao de mel/,{un:20}],[/^sorvete/,{bola:60}],[/^picole/,{un:60}],[/^castanha-do/,{un:4}],[/^noz/,{un:5}],[/^pipoca/,{pote:40,tigela:40,"xícara":10}]];
+// o que a palavra solta costuma querer dizer
+const FALA={arroz:"Arroz branco cozido","arroz integral":"Arroz integral cozido",feijao:"Feijão-carioca cozido","feijao preto":"Feijão-preto cozido",ovo:"Ovo inteiro cozido","ovo mexido":"Ovo frito",frango:"Peito de frango grelhado, sem pele","file frango":"Peito de frango grelhado, sem pele","frango grelhado":"Peito de frango grelhado, sem pele","peito frango":"Peito de frango grelhado, sem pele","frango cozido":"Frango cozido, sem pele","frango assado":"Frango assado, sem pele",bife:"Contrafilé grelhado, sem gordura",carne:"Contrafilé grelhado, sem gordura",peixe:"Tilápia grelhada ou assada","carne moida":"Carne moída (acém) cozida",batata:"Batata-inglesa cozida",pao:"Pão francês",paozinho:"Pão francês","pao sal":"Pão francês",cacetinho:"Pão francês","pao forma":"Pão de forma branco",leite:"Leite integral",cafe:"Café sem açúcar","cafe preto":"Café sem açúcar",banana:"Banana-prata",maca:"Maçã Fuji",laranja:"Laranja-pera",mamao:"Mamão papaia",manga:"Manga Tommy",uva:"Uva Itália (verde)",goiaba:"Goiaba vermelha",mexerica:"Tangerina poncã (mexerica)",tangerina:"Tangerina poncã (mexerica)",suco:"Suco de laranja (pera)","suco laranja":"Suco de laranja (pera)",queijo:"Queijo muçarela",macarrao:"Macarrão cozido, sem molho",espaguete:"Macarrão cozido, sem molho",miojo:"Macarrão instantâneo seco (miojo)",tomate:"Tomate cru",cenoura:"Cenoura crua",repolho:"Repolho cru",salada:"Alface",alface:"Alface",iogurte:"Iogurte natural integral",coca:"Refrigerante de cola (Coca, Pepsi)","coca cola":"Refrigerante de cola (Coca, Pepsi)","coca zero":"Refrigerante zero ou diet","coca cola zero":"Refrigerante zero ou diet",pepsi:"Refrigerante de cola (Coca, Pepsi)",refrigerante:"Refrigerante de cola (Coca, Pepsi)",guarana:"Refrigerante de guaraná",linguica:"Linguiça de porco grelhada",calabresa:"Linguiça de porco grelhada",pizza:"Pizza de muçarela",bolo:"Bolo simples (de trigo)",biscoito:"Biscoito maisena",bolacha:"Biscoito maisena",chocolate:"Chocolate ao leite",mandioca:"Mandioca cozida (aipim, macaxeira)",aipim:"Mandioca cozida (aipim, macaxeira)",macaxeira:"Mandioca cozida (aipim, macaxeira)",tapioca:"Tapioca com manteiga",hamburguer:"Hambúrguer no pão",presunto:"Presunto sem capa de gordura",oleo:"Óleo de soja",azeite:"Azeite de oliva",cha:"Chá mate sem açúcar",abobora:"Abóbora cabotian cozida",couve:"Couve refogada no óleo",pastel:"Pastel de carne frito",estrogonofe:"Estrogonofe de frango (strogonoff)",strogonoff:"Estrogonofe de frango (strogonoff)",melancia:"Melancia",cerveja:"Cerveja",costela:"Costela bovina assada (ponta de agulha)",atum:"Atum em lata, em óleo",sardinha:"Sardinha em lata, em óleo",brocolis:"Brócolis cozido",beterraba:"Beterraba cozida",abobrinha:"Abobrinha cozida",farinha:"Farinha de mandioca torrada",carne_seca:"Carne-seca cozida (jabá)",esfiha:"Esfiha de carne",peru:"Peru assado",pernil:"Pernil de porco assado",lombo:"Lombo de porco assado",amendoim:"Amendoim torrado e salgado",lasanha:"Lasanha pronta light"};
+const LIXO=new Set("de do da dos das o a os as no na nos nas ao em com e um uma uns umas pouco pouca eu tambem que foi foram mais hoje ontem depois entao ai ne so tipo etc etcetera cheio cheia cheios cheias raso rasa".split(" "));
+const raiz=w=>{w=norm(w).trim();w=w.replace(/(oes|aes)$/,"ao").replace(/ais$/,"al").replace(/eis$/,"el").replace(/ns$/,"m").replace(/([rz])es$/,"$1").replace(/s$/,"");return w.length>4?w.replace(/[aoe]$/,""):w};
+const chaves=t=>semAc(t).replace(/[^a-z ]/g," ").split(/\s+/).filter(w=>w&&!LIXO.has(w));
+const juntaV=t=>chaves(t).map(raiz).join(" ");
+const FALAR=new Map(Object.entries(FALA).map(([k,v])=>[juntaV(k.replace("_"," ")),v]));
+function dista(a,b){if(Math.abs(a.length-b.length)>2)return 9;let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[b.length]}
+const parece=(a,b)=>a===b?1:a.length>3&&b.startsWith(a)||b.length>3&&a.startsWith(b)?.85:a.length>4&&b.length>4&&dista(a,b)<=(Math.min(a.length,b.length)>7?2:1)?.7:0;
+let IDX=null;
+function achar(t){ // devolve até 6 alimentos, do mais provável ao menos
+ let q0=chaves(t);const fo=q0.filter(w=>!/^(files?|bifes?|barras?|postas?)$/.test(w)),q=q0.map(raiz);if(!q.length)return[];const pz=q0.map(w=>fo.length&&!fo.includes(w)?.25:1),sp=pz.reduce((a,b)=>a+b),pri=pz.indexOf(1)<0?0:pz.indexOf(1),com=[...semAc(t).matchAll(/\bcom ([a-z]+)/g)].map(m=>raiz(m[1]));
+ if(!IDX)IDX=new Map();const todos=S.meus.concat(BASE),j=q.join(" "),uso={};Object.keys(S.dias).sort().slice(-30).forEach(d=>S.dias[d].forEach(x=>uso[x.n]=(uso[x.n]||0)+1));
+ const r=[];for(const a of todos){let ix=IDX.get(a.n+"|"+(a.s||""));if(!ix){ix=[chaves(a.n).map(raiz),chaves(a.s||"").map(raiz)];IDX.set(a.n+"|"+(a.s||""),ix)}
+  const[nm,sn]=ix;let ac=0,cab=0;const us=new Set();q.forEach((w,i)=>{let b=0,o=-1;nm.forEach((x,k)=>{const v=parece(w,x);if(v>b){b=v;o=k}});sn.forEach(x=>{const v=parece(w,x)*.95;if(v>b){b=v;o=-1}});if(o>=0)us.add(o);ac+=b*pz[i];if(i===pri)cab=b});
+  ac/=sp;if(cab<.65&&ac<.8||ac<.5)continue;const nega=com.length&&[...semAc(a.n).matchAll(/\bsem ([a-z]+)/g)].some(m=>com.includes(raiz(m[1])));
+  r.push([ac-(nega?.5:0)+(nm[0]&&parece(q[pri],nm[0])>=.7?.25:0)-(nm.length-us.size)*.04+Math.min(.12,(uso[a.n]||0)*.03)+(a.t<0?.05:0),a])}
+ r.sort((x,y)=>y[0]-x[0]);let l=r.map(x=>x[1]);
+ const pref=(S.voz&&S.voz[":"+j])||FALAR.get(j),p=pref&&todos.find(a=>a.n===pref);if(p)l=[p].concat(l.filter(a=>a!==p));
+ return l.slice(0,6)}
+function numero(t,i){ // lê um número a partir da posição i: "duzentos e cinquenta", "1,5", "um e meio"
+ const v=x=>/^\d+(\.\d+)?$/.test(x||"")?+x:Object.prototype.hasOwnProperty.call(NUMS,x||"")?NUMS[x]:null;let n=v(t[i]);if(n===null)return null;let u=n,j=i+1;const dig=/^\d/.test(t[i]);
+ for(;;){const e=t[j]==="e"?1:0,x=v(t[j+e]);if(x===null)break;const pal=!/^\d/.test(t[j+e]);
+  if(x===1000&&!e&&n<1000&&pal){n*=1000;u=1000;j++;continue}
+  if(x===.5&&e&&n>=1&&(UNI[t[j+2]]||t[j+2]===undefined||t[j+2]==="de")){n+=.5;j+=2;break}
+  if(!dig&&pal&&e&&x>=1&&x<u&&(u===1000||u>=100&&x<100||u>=20&&u<100&&x<10)){n+=x;u=x;j+=2;continue}break}
+ if(t[j]==="duzia"||t[j]==="duzias"){n*=12;j++}
+ return{n,j}}
+function medida(t,i){ // número e, se houver, a unidade logo depois
+ const a=numero(t,i);if(!a)return null;let{n,j}=a,u="",f=1,fica="";const tam=()=>{for(;/^(chei[ao]s?|ras[ao]s?|bem|pequen[ao]s?|medi[ao]s?|grandes?)$/.test(t[j]||"");j++)f*=/^peq/.test(t[j])?.75:/^gran/.test(t[j])?1.3:/^ras/.test(t[j])?.7:1};
+ tam();const w=t[j];if(w&&Object.prototype.hasOwnProperty.call(UNI,w)){u=UNI[w];j++;if(FICA[u])fica=w;
+  if(u==="colher"){u="colher de sopa";tam();const k=t[j]==="de"?j+1:j;if(COLH[t[k]]){u=COLH[t[k]];j=k+1}}
+  if(u==="copo"){if(t[j]==="americano"){f*=.95;j++}}
+  if(u==="xícara"&&t[j]==="de"&&/^(cha|cafe)$/.test(t[j+1]||"")&&t[j+2]==="de"){if(t[j+1]==="cafe")f*=.25;j+=2}
+  tam();if(t[j]==="e"&&/^mei[ao]$/.test(t[j+1]||"")&&(t[j+2]===undefined||t[j+2]==="de")){n+=.5;j+=2}}
+ return{n,u,f,j,fica}}
+const REFS=[[/\b(?:n[oa] |d[oa] |para o |pro |de )?cafe da manha\b|\b(?:n[oa]|para o|pro) cafe\b|\bdesjejum\b/g,0],[/\b(?:n[oa] |para o |pro |de )?almoco\b/g,1],[/\b(?:n[oa] |para o |pro |de )?(?:lanche(?: da (?:tarde|manha))?|cafe da tarde)\b/g,2],[/\b(?:n[oa] |para o |pro |de )?(?:jantar?|janta|ceia)\b/g,3]];
+function entender(frase){
+ let s=" "+semAc(String(frase).slice(0,1500)).replace(/½/g," 0.5 ").replace(/(\d)\s*\/\s*(\d)/g,(m,a,b)=>+b?" "+a/b+" ":" ")+" ";
+ s=s.replace(/(\d)\.(\d{3})(?=\s*(?:g|gr|gramas?|ml|mililitros?)\b)/g,"$1$2").replace(/(\d),(\d)/g,"$1.$2").replace(/(\d)([a-z])/g,"$1 $2").replace(/mais ou menos|cerca de|aproximadamente|por volta de|uns |umas /g," ").replace(/\bum pouco\b/g," ")
+  .replace(/lanche natural/g,"sanduiche natural").replace(/\bsalada de (?=alface|tomate|folhas|pepino|rucula|agriao|repolho|beterraba|cenoura)/g," | ");
+ REFS.forEach(([re,i])=>s=s.replace(re," | @"+i+" | "));
+ s=s.replace(/\b(?:eu |hoje |agora |ontem )*(?:comi|tomei|bebi|almocei|jantei|lanchei|usei|coloca|coloque|adiciona|adicione|adicionar|registra|registre|registrar|quero|anota|anote|teve|tinha)\b/g,m=>/almocei/.test(m)?" | @1 | ":/jantei/.test(m)?" | @3 | ":/lanchei/.test(m)?" | @2 | ":" | ").replace(/[.](?!\d)|[;:!?\n+]|,/g," | ").replace(/[^a-z0-9.@| ]/g," ").replace(/\b(?:mais|depois|tambem)\b/g," | ");
+ let r=null;const out=[],ps=s.split("|").map(x=>x.trim().split(/\s+/).filter(Boolean)).filter(x=>x.length);
+ const poe=(q,pal)=>{const f=pal.join(" ");let fat=1;const limpo=f.replace(/\b(pequen[ao]s?|medi[ao]s?|grandes?)\b/g,m=>{fat*=/^p/.test(m)?.75:/^g/.test(m)?1.3:1;return" "}).replace(/\s+/g," ").trim();
+  if(!chaves(limpo).length||/^(?:copos? )?agua(?: (?:gelada|mineral|com gas|sem gas|natural))?$/.test(limpo.replace(/^(?:de|e) /,"")))return chaves(limpo).length?void out.push({agua:true}):void 0;
+  const op=achar(limpo);out.push(monta({dito:limpo.replace(/^(?:(?:de|do|da|e|com|o|a) )+/,""),q:q?{n:q.n,u:q.u,f:q.f*fat}:null,op,a:op[0]||null,r}))};
+ // "arroz e feijão", "pão com manteiga": separa quando a frase inteira não é um alimento da lista
+ const partes=pal=>{const f=pal.join(" ");if(!/ (e|com) /.test(" "+f+" "))return[pal];const inteiro=achar(f)[0],qs=chaves(f).map(raiz),cobre=inteiro&&!(/ com /.test(f)&&/ sem /.test(semAc(inteiro.n)))&&qs.every(w=>chaves(inteiro.n+" "+(inteiro.s||"")).map(raiz).some(x=>parece(w,x)>=.85));if(cobre)return[pal];
+  const l=[[]];pal.forEach(w=>w==="e"||w==="com"?l.push([]):l[l.length-1].push(w));return l.filter(x=>chaves(x.join(" ")).length)};
+ for(const t of ps){const m=/^@(\d)$/.exec(t[0]);if(m){r=+m[1];continue}
+  const sq=[];let i=0,tx=[];const fim=()=>{const li=tx[0]==="e";while(tx[0]==="e"||tx[0]==="de")tx.shift();while(tx[tx.length-1]==="e")tx.pop();if(tx.length)sq.push({t:tx,li});tx=[]};
+  while(i<t.length){const q=medida(t,i);if(q&&q.j>i){fim();sq.push({q});if(q.fica)tx.push(q.fica);i=q.j}else tx.push(t[i++])}fim();
+  const pos=sq.length>1&&sq[0].t&&sq.every((x,k)=>k%2?x.q:x.t)&&(sq[sq.length-1].q||sq[1].q.u&&sq.every((x,k)=>k%2||!k||x.li));
+  if(pos){for(let k=0;k<sq.length;k+=2){const l=partes(sq[k].t);l.forEach((x,n)=>poe(n===l.length-1&&sq[k+1]?sq[k+1].q:null,x))}continue}
+  for(let k=0;k<sq.length;k++){const q=sq[k].q||null;if(q){if(!sq[k+1]||!sq[k+1].t)continue;k++}partes(sq[k].t).forEach((x,n)=>poe(n?null:q,x))}}
+ const ag=out.some(x=>x.agua);return{l:out.filter(x=>!x.agua),ag}}
+function monta(x){ // calcula os gramas do item a partir do que foi dito
+ x.ap="";x.g=null;const a=x.a,q=x.q;if(!a)return x;const nm=semAc(a.n),c=(CASA.find(z=>z[0].test(nm))||[0,{}])[1];
+ if(q&&q.u==="g")x.g=q.n;else if(q&&q.u==="kg")x.g=q.n*1000;else if(q&&!q.u&&q.n>=20)x.g=q.n;
+ else{const u=q&&q.u||"un",n=q?q.n:1,p=c[u]||(u==="porção"&&a.po)||(u==="un"&&a.po)||GER[u];if(p){x.g=n*p*(q?q.f:1);x.ap=!q?"Você não disse quanto":u==="un"?(n===1?"1 unidade":f1(n)+" unidades"):f1(n)+" × "+u}}
+ if(x.g!==null){x.g=Math.round(x.g*10)/10;if(!(x.g>0&&x.g<=5000))x.g=null}return x}
+let VZ=null,ESC=null;
+const ICM='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/></svg>';
+const nativa=()=>window.Voz&&typeof window.Voz.ouvir==="function";
+function falar(){if(!camada.length)ref=agora();VZ={l:[],ref,txt:"",msg:"",ed:!nativa()};ESC=null;if(camada[camada.length-1]===telaVoz)telaVoz();else abrir(telaVoz);if(nativa())ouvir()}
+function ouvir(){VZ.msg="Ouvindo...";telaVoz();window.Voz.ouvir()}
+window.ouviu=(t,er)=>{if(!VZ||camada[camada.length-1]!==telaVoz)return;if(t)return receber(t);VZ.msg=er==="sem"?"Este celular não tem reconhecimento de voz ativo. Use o microfone do teclado ou digite.":er==="nada"?"Não entendi o áudio. Tente de novo, mais perto do celular.":"";if(er==="sem"||!VZ.l.length)VZ.ed=true;telaVoz()};
+function receber(t){const e=entender(t);e.l.forEach(x=>{if(x.r===null)x.r=VZ.ref;else x.dita=true});if(e.l.length&&!VZ.l.length&&e.l.every(x=>x.r===e.l[0].r))VZ.ref=e.l[0].r;VZ.l.push(...e.l);VZ.txt+=(VZ.txt?", ":"")+t.trim();VZ.ed=!VZ.l.length;VZ.msg=e.l.length?"":e.ag?"Água não tem calorias, então não entra na lista.":"Não encontrei alimentos nessa frase. Diga a quantidade e o nome, um depois do outro.";telaVoz()}
+const kc=x=>x.a&&x.g?x.a.k*x.g/100:0;
+function telaVoz(){
+ ESC=null;const l=VZ.l,rs=[...new Set(l.map(x=>x.r))],uma=rs.length<2,falta=l.filter(x=>!x.a||!x.g).length,h=iso(new Date());
+ const linha=(x,i)=>`<div class="vz${x.a&&x.g?"":" fa"}" data-i="${i}">${x.a?`<label class="va">Alimento<select data-va="${i}">${x.op.map((a,k)=>`<option value="${k}" ${a===x.a?"selected":""}>${esc(a.n)}</option>`).join("")}<option value="b">Buscar outro...</option></select></label>`:`<div class="va"><b>Não achei “${esc(x.dito)}”</b><button class="mais" style="padding-left:0" data-vb="${i}">Buscar na lista</button></div>`}<button class="x" data-vx="${i}" aria-label="Tirar ${esc(x.a?x.a.n:x.dito)}">×</button>
+  ${x.a?`<label class="vg">Gramas<input inputmode="decimal" autocomplete="off" data-vg="${i}" value="${x.g?String(x.g).replace(".",","):""}" placeholder="Quanto?"></label><p class="vk"><b data-vk="${i}">${x.g?f0(kc(x))+" kcal":""}</b><small>${x.ap?esc(x.ap)+", peso aproximado":x.g?"":"Faltou a quantidade"}</small></p>`:""}</div>`;
+ $("#folha").innerHTML=`<div><div class="busca">${topo("Falar o que comi")}</div><div class="pad">
+ ${VZ.msg?`<p role="status" class="vm">${esc(VZ.msg)}</p>`:""}
+ ${l.length?`<h2>Onde colocar?</h2><div class="op" style="margin-top:10px">${REF.map((n,i)=>`<button data-vr="${i}" aria-pressed="${uma&&rs[0]===i}" style="background-color:${uma&&rs[0]===i?"":"#fff"}">${n}</button>`).join("")}</div>${dia!==h?`<p class="nota" style="margin:-6px 0 14px">Vai para o dia ${curta(dia)}.</p>`:""}
+ ${rs.sort().map(r=>`<section class="bloco">${uma?"":`<div class="cab" style="padding:12px 16px"><h2><i style="background:${COR[r]}"></i>${REF[r]}</h2></div>`}${l.map((x,i)=>x.r===r?linha(x,i):"").join("")}</section>`).join("")}
+ <p class="erro" id="ev" role="alert" hidden></p><button class="btn" data-vok id="vok"></button><div class="dois" style="margin-top:10px">${nativa()?`<button class="btn sec" data-vf>Falar mais</button>`:""}<button class="btn sec" data-ve>${nativa()?"Escrever mais":"Falar ou escrever mais"}</button></div>`:""}
+ ${VZ.ed?`<form id="fv" ${l.length?'style="margin-top:18px"':""}><label>O que você comeu?<textarea id="tv" style="min-height:120px;margin-top:5px;font:17px/1.45 Fig,sans-serif" placeholder="400 gramas de arroz, 1 ovo frito, 200 gramas de batata frita"></textarea></label>${nativa()?"":`<p class="nota" style="margin:-4px 0 14px">Toque no microfone do teclado do celular e fale. Com o APK mais novo, o botão já abre ouvindo.</p>`}<button class="btn ${l.length?"sec":""}">Montar a lista</button>${nativa()&&!l.length?`<button type="button" class="btn sec" style="margin-top:10px" data-vf>Falar</button>`:""}</form>`:""}
+ ${VZ.txt?`<p class="nota" style="margin-top:16px">Você disse: “${esc(VZ.txt)}”</p>`:!VZ.ed?`<p class="nota">Diga a quantidade e o alimento, um depois do outro. Exemplo: “400 gramas de arroz, 1 ovo frito, 200 gramas de batata frita no almoço”.</p><button class="btn sec" style="margin-top:14px" data-vf>Falar de novo</button>`:""}</div></div>`;
+ if($("#fv")){$("#fv").onsubmit=e=>{e.preventDefault();const t=$("#tv").value.trim();if(t)receber(t);else $("#tv").focus()};if(!nativa()||VZ.foco){VZ.foco=false;$("#tv").focus()}}
+ somaVoz()}
+function somaVoz(){const b=$("#vok");if(!b)return;const l=VZ.l,n=l.length,rs=[...new Set(l.map(x=>x.r))];b.textContent=`Adicionar ${n} ${n===1?"item":"itens"}${rs.length===1?" no "+REF[rs[0]].toLowerCase():""}, ${f0(l.reduce((q,x)=>q+kc(x),0))} kcal`}
+function trocaVoz(x,a){x.a=a;if(!x.op.includes(a))x.op=[a].concat(x.op).slice(0,6);const c=juntaV(x.dito);if(c){S.voz=S.voz||{};S.voz[":"+c]=a.n;const k=Object.keys(S.voz);if(k.length>300)delete S.voz[k[0]];salvar()}if(!x.man)monta(x)}
+function gravaVoz(){
+ const l=VZ.l,ruim=l.filter(x=>!x.a||!(x.g>0&&x.g<=5000));if(ruim.length){const e=$("#ev"),x=ruim[0];e.textContent=x.a?`Diga quantos gramas de ${x.a.n.toLowerCase()} (de 1 a 5.000) ou tire da lista.`:`Escolha o alimento para “${x.dito}” ou tire da lista.`;e.hidden=false;e.scrollIntoView({block:"center"});return}
+ const vai=()=>{const D=dia,d=S.dias[D]||(S.dias[D]=[]),t=Date.now(),n=l.map((x,i)=>{const a=x.a;return Object.assign({id:t+String(100+i)+Math.floor(Math.random()*999),n:a.n,k:a.k,p:a.p,c:a.c,f:a.f,g:x.g,r:x.r},a.t>=0?{t:a.t}:{})});d.push(...n);salvar();VZ=null;fechar(true);avisar(n.length===1?"1 item adicionado":n.length+" itens adicionados",()=>{S.dias[D]=(S.dias[D]||[]).filter(x=>!n.some(y=>y.id===x.id));salvar();pintar()})};
+ if(comRegras()&&!massa()&&S.perfil.firme){const ex=tot(S.dias[dia]||[]).k+l.reduce((q,x)=>q+kc(x),0)-meta();if(ex>meta()*.03)return pop("balanca",`Passa ${f0(ex)} kcal da meta`,"Se você já comeu, registre o valor real: o app só ajuda com o número certo.",[["Já comi, registrar",vai],["Rever a lista"]])}
+ vai()}
+document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+ if("mic" in d)falar();else if(!VZ)return;
+ else if("vf" in d)ouvir();
+ else if("ve" in d){VZ.ed=true;VZ.foco=true;telaVoz()}
+ else if("vok" in d)gravaVoz();
+ else if(d.vr){VZ.ref=+d.vr;VZ.l.forEach(x=>x.r=VZ.ref);telaVoz()}
+ else if(d.vx){const i=+d.vx;VZ.l.splice(i,1);if(!VZ.l.length)VZ.ed=true;telaVoz()}
+ else if(d.vb)buscaVoz(VZ.l[+d.vb])});
+function buscaVoz(x){termo=x.a?"":x.dito;cat=-1;const f=a=>{trocaVoz(x,a);fechar()};abrir(()=>{ESC=f;busca()});if(!$("#res").querySelector(".item")){termo="";busca()}}
+document.addEventListener("change",e=>{const v=e.target.dataset.va;if(v===undefined||!VZ)return;const x=VZ.l[+v];if(e.target.value==="b"){buscaVoz(x);return}trocaVoz(x,x.op[+e.target.value]);telaVoz()});
+document.addEventListener("input",e=>{const v=e.target.dataset.vg;if(v===undefined||!VZ)return;const x=VZ.l[+v],g=num(e.target.value);x.g=g>0?g:null;x.ap="";x.man=true;const c=e.target.closest(".vz");c.classList.toggle("fa",!x.g);c.querySelector("[data-vk]").textContent=x.g?f0(kc(x))+" kcal":"";c.querySelector("small").textContent=x.g?"":"Faltou a quantidade";somaVoz()});
 let cam=null;
 function pararCam(){if(!cam)return;const c=cam;cam=null;clearTimeout(c.tm);if(c.fx)c.fx.getTracks().forEach(t=>t.stop())}
 const valido=c=>{if(!/^(\d{8}|\d{12,13})$/.test(c))return false;const d=[...c].map(Number),u=d.pop();return(10-d.reverse().reduce((q,x,i)=>q+x*(i%2?1:3),0)%10)%10===u};
@@ -721,7 +843,7 @@ document.addEventListener("click",e=>{
  else if("copia" in d)abrir(copia);
  else if("rest" in d)abrir(restaurar);
  else if(d.c){cat=+d.c;document.querySelectorAll("[data-c]").forEach(x=>x.setAttribute("aria-pressed",x===b));lista()}
- else if(d.f)pesar(S.meus.concat(BASE)[+d.f]);
+ else if(d.f){const a=S.meus.concat(BASE)[+d.f];if(ESC){const f=ESC;ESC=null;f(a)}else pesar(a)}
  else if("novo" in d)abrir(()=>novo());
 });
 document.addEventListener("input",e=>{if(e.target.id==="q"){termo=e.target.value;lista()}});
